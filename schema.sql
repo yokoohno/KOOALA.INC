@@ -2,10 +2,12 @@
 CREATE TABLE IF NOT EXISTS clients (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   nama TEXT NOT NULL DEFAULT '',
-  polis TEXT NOT NULL DEFAULT '',
+  polis TEXT NOT NULL DEFAULT '',            -- = no_polis (nama kolom lama dipertahankan agar tidak perlu migrasi manual)
   jatuh_tempo TEXT NOT NULL DEFAULT '',      -- YYYY-MM-DD (Asia/Jakarta)
-  jenis_reminder TEXT NOT NULL DEFAULT '',
-  catatan TEXT NOT NULL DEFAULT ''
+  jenis_reminder TEXT NOT NULL DEFAULT '',   -- tidak dipakai lagi
+  catatan TEXT NOT NULL DEFAULT '',          -- tidak dipakai lagi
+  produk TEXT NOT NULL DEFAULT '',
+  premi TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS acks (             -- reminder yang sudah dikonfirmasi Bos ("OK", "Terima kasih info nya", dst.)
   rkey TEXT PRIMARY KEY,

@@ -66,7 +66,7 @@ function todayISO(d) {
 }
 const dayNum = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null; };
 const isoFromDay = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
-const rkey = (nama, polis, due) => [nama, polis, due].map((s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+const rkey = (nama, no_polis, due) => [nama, no_polis, due].map((s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
 
 /* ---------- pembatasan request (D1 bila ada, jika tidak memori isolate) ---------- */
 const mem = new Map();
@@ -155,9 +155,20 @@ async function handleGemini(request, env, model) {
 }
 
 /* ---------- D1: klien & reminder ---------- */
+/* 5 field nasabah: nama, no_polis, jatuh_tempo (YYYY-MM-DD), produk, premi.
+   Kolom D1 lama `polis` dipakai ulang sebagai no_polis; kolom `produk` & `premi` ditambahkan otomatis (ALTER TABLE) pada instalasi lama. */
+let clientsReady = false;
+async function ensureClientsSchema(env) {
+  if (clientsReady) return;
+  for (const col of ['produk', 'premi']) {
+    try { await env.DB.prepare("ALTER TABLE clients ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''").run(); } catch (e) { /* kolom sudah ada */ }
+  }
+  clientsReady = true;
+}
 async function loadClients(env) {
   if (!env.DB) throw new Error('D1 (binding DB) belum dipasang.');
-  const r = await env.DB.prepare('SELECT nama, polis, jatuh_tempo, jenis_reminder, catatan FROM clients ORDER BY jatuh_tempo').all();
+  await ensureClientsSchema(env);
+  const r = await env.DB.prepare('SELECT nama, polis AS no_polis, jatuh_tempo, produk, premi FROM clients ORDER BY jatuh_tempo').all();
   return r.results || [];
 }
 async function activeReminders(env, today) {
@@ -167,18 +178,19 @@ async function activeReminders(env, today) {
   const items = [];
   clients.forEach((c) => {
     const due = dayNum(c.jatuh_tempo); if (due == null) return;
-    const key = rkey(c.nama, c.polis, c.jatuh_tempo);
+    const key = rkey(c.nama, c.no_polis, c.jatuh_tempo);
     if (acks[key]) return;
-    if (t >= due - days && t <= due + 30) items.push({ key, nama: c.nama, polis: c.polis, jatuh_tempo: c.jatuh_tempo, jenis_reminder: c.jenis_reminder, catatan: c.catatan, days: due - t, remind_on: isoFromDay(due - days) });
+    if (t >= due - days && t <= due + 30) items.push({ key, nama: c.nama, no_polis: c.no_polis, jatuh_tempo: c.jatuh_tempo, produk: c.produk, premi: c.premi, days: due - t, remind_on: isoFromDay(due - days) });
   });
   items.sort((a, b) => a.days - b.days);
   return items;
 }
 async function putClients(env, list) {
-  const rows = (Array.isArray(list) ? list : []).slice(0, 2000).map((c) => [String(c.nama || '').slice(0, 120), String(c.polis || '').slice(0, 60), /^\d{4}-\d{2}-\d{2}$/.test(c.jatuh_tempo || '') ? c.jatuh_tempo : '', String(c.jenis_reminder || '').slice(0, 80), String(c.catatan || '').slice(0, 400)]).filter((r) => r[0] || r[1]);
+  await ensureClientsSchema(env);
+  const rows = (Array.isArray(list) ? list : []).slice(0, 2000).map((c) => [String(c.nama || '').slice(0, 120), String(c.no_polis != null ? c.no_polis : (c.polis || '')).slice(0, 60), /^\d{4}-\d{2}-\d{2}$/.test(c.jatuh_tempo || '') ? c.jatuh_tempo : '', String(c.produk || '').slice(0, 120), String(c.premi || '').slice(0, 80)]).filter((r) => r[0] || r[1]);
   await env.DB.prepare('DELETE FROM clients').run();
   for (let i = 0; i < rows.length; i += 50) {
-    await env.DB.batch(rows.slice(i, i + 50).map((r) => env.DB.prepare('INSERT INTO clients(nama,polis,jatuh_tempo,jenis_reminder,catatan) VALUES(?1,?2,?3,?4,?5)').bind(...r)));
+    await env.DB.batch(rows.slice(i, i + 50).map((r) => env.DB.prepare('INSERT INTO clients(nama,polis,jatuh_tempo,produk,premi) VALUES(?1,?2,?3,?4,?5)').bind(...r)));
   }
   return rows.length;
 }
