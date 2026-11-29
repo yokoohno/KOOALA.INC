@@ -192,6 +192,7 @@
     if (status === 401 || status === 403) return new AIError('auth', 'API key ditolak (' + status + '). Periksa key, endpoint, dan izin akun. ' + detail);
     if (status === 404) return new AIError('notfound', 'Endpoint atau model tidak ditemukan (404). Periksa URL dan nama model. ' + detail);
     if (status === 429) { const w = retrySec > 0 && retrySec <= 600 ? Math.ceil(retrySec) : 60; setCooldown(w); return new AIError('rate', 'Batas permintaan/kuota penyedia tercapai (429). Aplikasi TIDAK mengulang otomatis — tunggu ±' + w + ' detik lalu kirim ulang. ' + detail); }
+    if (status === 400 && /location is not supported/i.test(detail)) return new AIError('geo', 'Gemini menolak lokasi server (400). Worker Cloudflare kebetulan berjalan di pusat data yang tidak didukung Google (mis. Hong Kong). Perbaikan: di Worker aktifkan Placement → wilayah gcp:us-east4 (lihat PANDUAN-CLOUDFLARE.md bagian "Error lokasi"), lalu deploy ulang. Tidak dicoba ulang otomatis.');
     if (status === 413) return new AIError('toolarge', 'Permintaan terlalu besar (413). Tidak dicoba ulang otomatis. Persingkat pesan/lampiran atau mulai topik baru. ' + detail);
     if (status >= 500) return new AIError('server', 'Server penyedia sedang bermasalah (' + status + '). Coba lagi sebentar lagi.');
     return new AIError('http', 'Permintaan ditolak (' + status + '). ' + detail);
