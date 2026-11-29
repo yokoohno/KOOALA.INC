@@ -6,7 +6,9 @@
   const K = 'kooala.office.data.v2';
   const LIM = { bholaStore: 150000, bholaPrompt: 30000, rows: 2000, promptRows: 80 };
   const TZ = 'Asia/Jakarta';
-  const FIELDS = ['nama', 'polis', 'jatuh_tempo', 'jenis_reminder', 'catatan'];
+  /* 5 field utama nasabah: nama · no_polis · jatuh_tempo (YYYY-MM-DD, Asia/Jakarta) · produk · premi (nominal + mata uang/frekuensi bila perlu) */
+  const FIELDS = ['nama', 'no_polis', 'jatuh_tempo', 'produk', 'premi'];
+  const LABELS = { nama: 'Nama', no_polis: 'No. Polis', jatuh_tempo: 'Jatuh Tempo', produk: 'Produk', premi: 'Premi' };
 
   /* pecah teks pustaka jadi potongan ≤ ~900 karakter, beri skor kecocokan kata dengan pertanyaan, ambil yang terbaik sampai batas budget (urutan asli dipertahankan) */
   const STOP = /^(yang|dan|atau|dengan|untuk|dari|pada|dalam|ini|itu|apa|apakah|bagaimana|gimana|berapa|kapan|saya|aku|kamu|bos|kak|tolong|bisa|ada|tidak|nggak|adalah|akan|jadi|buat|sama|juga|kalau|karena|lebih|bhola)$/;
@@ -54,7 +56,7 @@
     return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   }
   /* kunci unik reminder — HARUS sama dengan rkey() di worker.js */
-  const rkey = (nama, polis, due) => [nama, polis, due].map((s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+  const rkey = (nama, no_polis, due) => [nama, no_polis, due].map((s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
 
   /* ---------- CSV ---------- */
   function parseCsv(text) {
@@ -77,9 +79,23 @@
   const csvCell = (v) => { v = String(v == null ? '' : v); return /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const toCsv = (rows) => [FIELDS.join(',')].concat(rows.map((r) => FIELDS.map((f) => csvCell(r[f])).join(','))).join('\n');
 
-  const HEAD = { nama: ['nama', 'name', 'nasabah', 'klien', 'client', 'nama_nasabah'], polis: ['polis', 'no_polis', 'nopolis', 'nomor_polis', 'policy', 'no_polis_'], jatuh_tempo: ['jatuh_tempo', 'jatuhtempo', 'tempo', 'due', 'due_date', 'tanggal', 'tgl_jatuh_tempo'], jenis_reminder: ['jenis_reminder', 'jenis', 'reminder', 'tipe', 'type'], catatan: ['catatan', 'note', 'notes', 'keterangan'] };
-  const norm = (s) => String(s == null ? '' : s).trim().toLowerCase().replace(/[\s\-]+/g, '_');
-  /* matriks (array of array, baris pertama biasanya header) → { rows:[{nama,polis,jatuh_tempo(ISO atau teks asli),jenis_reminder,catatan}], bad, noHeader } */
+  const HEAD = {
+    nama: ['nama', 'name', 'nasabah', 'klien', 'client', 'nama_nasabah'],
+    no_polis: ['no_polis', 'nopolis', 'nomor_polis', 'no_polis_', 'polis', 'policy', 'policy_no', 'policy_number'],   // 'polis' = nama kolom versi lama
+    jatuh_tempo: ['jatuh_tempo', 'jatuhtempo', 'tempo', 'due', 'due_date', 'tanggal', 'tgl_jatuh_tempo', 'tanggal_jatuh_tempo'],
+    produk: ['produk', 'product', 'nama_produk', 'plan', 'jenis_produk'],
+    premi: ['premi', 'premium', 'kontribusi', 'nominal', 'nominal_premi', 'besar_premi']
+  };
+  const norm = (s) => String(s == null ? '' : s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');   // "No. Polis" → no_polis
+  /* premi: angka polos → "Rp 450.000"; teks seperti "Rp 450.000 / bulan" atau "USD 1,200 / tahun" dibiarkan apa adanya */
+  function cleanPremi(v) {
+    if (typeof v === 'number' && isFinite(v)) return 'Rp ' + Math.round(v).toLocaleString('id-ID');
+    const t = String(v == null ? '' : v).trim();
+    return /^\d{4,}$/.test(t) ? 'Rp ' + Number(t).toLocaleString('id-ID') : t;
+  }
+  /* baris versi lama (polis/jenis_reminder/catatan) → 5 field baru; jenis_reminder & catatan tidak dipakai lagi */
+  const migrate = (r) => ({ nama: String(r.nama == null ? '' : r.nama).trim(), no_polis: String(r.no_polis != null ? r.no_polis : (r.polis == null ? '' : r.polis)).trim(), jatuh_tempo: String(r.jatuh_tempo == null ? '' : r.jatuh_tempo).trim(), produk: String(r.produk == null ? '' : r.produk).trim(), premi: cleanPremi(r.premi) });
+  /* matriks (array of array, baris pertama biasanya header) → { rows:[{nama,no_polis,jatuh_tempo(ISO atau teks asli),produk,premi}], bad, noHeader } */
   function rowsFromMatrix(mx) {
     mx = (mx || []).filter((r) => r && r.some((x) => String(x == null ? '' : x).trim() !== ''));
     if (!mx.length) return { rows: [], bad: 0, noHeader: false };
@@ -92,8 +108,8 @@
       const g = (k) => (idx[k] >= 0 && r[idx[k]] != null ? r[idx[k]] : '');
       const raw = g('jatuh_tempo'), iso = parseDate(raw);
       if (String(raw).trim() && !iso) bad++;
-      return { nama: String(g('nama')).trim(), polis: String(g('polis')).trim(), jatuh_tempo: iso || String(raw).trim(), jenis_reminder: String(g('jenis_reminder')).trim(), catatan: String(g('catatan')).trim() };
-    }).filter((r) => r.nama || r.polis).slice(0, LIM.rows);
+      return { nama: String(g('nama')).trim(), no_polis: String(g('no_polis')).trim(), jatuh_tempo: iso || String(raw).trim(), produk: String(g('produk')).trim(), premi: cleanPremi(g('premi')) };
+    }).filter((r) => r.nama || r.no_polis).slice(0, LIM.rows);
     return { rows, bad, noHeader };
   }
   const rowsFromCsv = (text) => rowsFromMatrix(parseCsv(text));
@@ -152,9 +168,19 @@
     throw new Error('Format .' + e + ' belum didukung. Pakai TXT, MD, CSV, XLS, XLSX, atau PDF.');
   }
 
+  /* contoh data dummy (tanggal relatif terhadap hari ini supaya filter ≤30 hari & H-2 langsung terlihat) */
+  function sample() {
+    const t = dayNum(todayISO()), d = (n) => isoFromDay(t + n);
+    return [
+      { nama: 'Budi Santoso', no_polis: 'PSY-2026-00123', jatuh_tempo: d(2), produk: 'Proteksi Jiwa Syariah', premi: 'Rp 450.000 / bulan' },
+      { nama: 'Siti Aminah', no_polis: 'PSY-2025-04567', jatuh_tempo: d(14), produk: 'Proteksi Syariah Plus', premi: 'Rp 6.000.000 / tahun' },
+      { nama: 'Rizky Pratama', no_polis: 'PSY-2024-08910', jatuh_tempo: d(45), produk: 'Kesehatan Syariah Prima', premi: 'Rp 1.250.000 / 3 bulan' }
+    ];
+  }
+
   /* ---------- penyimpanan ---------- */
   const D = {
-    LIM, FIELDS, todayISO, dayNum, isoFromDay, longDate, parseDate, parseCsv, toCsv, rowsFromMatrix, rowsFromCsv, rkey, daysLeft, validRow,
+    LIM, FIELDS, LABELS, cleanPremi, migrate, sample, todayISO, dayNum, isoFromDay, longDate, parseDate, parseCsv, toCsv, rowsFromMatrix, rowsFromCsv, rkey, daysLeft, validRow,
     importClientsFile, importLibraryFile,
     bhola() { return (data.bhola && data.bhola.text) || ''; },
     bholaMeta() { return data.bhola || null; },
@@ -163,10 +189,10 @@
       if (!text.trim()) delete data.bhola; else data.bhola = { text, name: name || '', t: Date.now() };
       const ok = persist(); KO.bus && KO.bus.emit('data', 'bhola'); return ok;
     },
-    clients() { return Array.isArray(data.clients) ? data.clients : []; },
+    clients() { return Array.isArray(data.clients) ? data.clients.map(migrate) : []; },
     clientsMeta() { return { name: data.clientsName || '', t: data.clientsT || 0, syncedT: data.syncedT || 0 }; },
     setClients(rows, name) {
-      data.clients = (rows || []).slice(0, LIM.rows).map((r) => { const o = {}; FIELDS.forEach((f) => { o[f] = String(r[f] == null ? '' : r[f]).trim(); }); if (parseDate(o.jatuh_tempo)) o.jatuh_tempo = parseDate(o.jatuh_tempo); return o; });
+      data.clients = (rows || []).slice(0, LIM.rows).map((r) => { const o = migrate(r); if (parseDate(o.jatuh_tempo)) o.jatuh_tempo = parseDate(o.jatuh_tempo); return o; });
       if (name != null) data.clientsName = name; data.clientsT = Date.now();
       if (!data.clients.length) { delete data.clients; delete data.clientsName; }
       const ok = persist(); KO.bus && KO.bus.emit('data', 'clients'); return ok;
@@ -189,8 +215,9 @@
         if (!rows.length) return 'DATA KLIEN: belum ada data nasabah di "Data Tim" (hari ini ' + longDate(today) + ' WIB). Bila diminta jadwal/reminder klien, katakan datanya belum diunggah; jangan mengarang nama, nomor polis, atau tanggal.';
         const sorted = rows.map((r) => ({ r, d: daysLeft(r) })).sort((a, b) => (a.d == null) - (b.d == null) || a.d - b.d);
         const shown = sorted.slice(0, Math.min(opts.rows || LIM.promptRows, LIM.promptRows));
-        const line = ({ r, d }) => '- ' + [r.nama, r.polis ? 'polis ' + r.polis : '', d != null ? 'jatuh tempo ' + r.jatuh_tempo + ' (' + (d < 0 ? 'LEWAT ' + (-d) + ' hari' : d === 0 ? 'HARI INI' : d + ' hari lagi') + ')' : (r.jatuh_tempo ? 'tanggal tak terbaca: "' + r.jatuh_tempo + '"' : 'tanpa tanggal'), r.jenis_reminder, r.catatan ? 'catatan: ' + r.catatan : ''].filter(Boolean).join(' | ');
-        return 'DATA KLIEN (dari "Data Tim"; hari ini ' + longDate(today) + ' = ' + today + ' WIB, zona Asia/Jakarta; ' + rows.length + ' baris, terurut dari jatuh tempo terdekat/lewat' + (rows.length > shown.length ? ', ' + shown.length + ' pertama ditampilkan' : '') + '). Gunakan HANYA data ini untuk memfilter jatuh tempo, menyusun daftar nasabah yang perlu dihubungi, dan menulis draf pesan reminder. Jangan mengarang klien/tanggal. Semua pesan hanya DRAF yang belum dikirim:\n' + shown.map(line).join('\n');
+        const dueTxt = (r, d) => d != null ? 'jatuh_tempo ' + r.jatuh_tempo + ' (' + (d < 0 ? 'LEWAT ' + (-d) + ' hari' : d === 0 ? 'HARI INI' : d + ' hari lagi') + ')' : (r.jatuh_tempo ? 'jatuh_tempo tak terbaca: "' + r.jatuh_tempo + '"' : 'jatuh_tempo kosong');
+        const line = ({ r, d }) => '- nama: ' + (r.nama || '(kosong)') + ' | no_polis: ' + (r.no_polis || '(kosong)') + ' | ' + dueTxt(r, d) + ' | produk: ' + (r.produk || '(kosong)') + ' | premi: ' + (r.premi || '(kosong)');
+        return 'DATA KLIEN (dari "Data Tim"; 5 field: nama, no_polis, jatuh_tempo, produk, premi; hari ini ' + longDate(today) + ' = ' + today + ' WIB, zona Asia/Jakarta; ' + rows.length + ' baris, terurut dari jatuh tempo terdekat/lewat' + (rows.length > shown.length ? ', ' + shown.length + ' pertama ditampilkan' : '') + '). Gunakan HANYA data ini untuk memfilter jatuh tempo, menyusun daftar nasabah yang perlu dihubungi, dan menulis draf pesan reminder. Kutip nama, no_polis, produk, dan premi PERSIS seperti tertulis (jangan mengubah nominal/frekuensi/mata uang); bila sebuah field "(kosong)", pakai placeholder seperti [Nominal premi] dan jangan mengarang. Jangan mengarang klien/tanggal. Semua pesan hanya DRAF yang belum dikirim:\n' + shown.map(line).join('\n');
       }
       return '';
     }

@@ -21,14 +21,14 @@
     const t = KO.data.dayNum(today), out = [];
     (rows || []).forEach((r) => {
       const due = KO.data.dayNum(r.jatuh_tempo); if (due == null) return;
-      const key = KO.data.rkey(r.nama, r.polis, r.jatuh_tempo);
+      const m = KO.data.migrate(r), key = KO.data.rkey(m.nama, m.no_polis, m.jatuh_tempo);
       if (acks && acks[key]) return;
-      if (t >= due - REMIND_DAYS && t <= due + OVERDUE_DAYS) out.push({ key, nama: r.nama, polis: r.polis, jatuh_tempo: r.jatuh_tempo, jenis_reminder: r.jenis_reminder, catatan: r.catatan, days: due - t, remind_on: KO.data.isoFromDay(due - REMIND_DAYS) });
+      if (t >= due - REMIND_DAYS && t <= due + OVERDUE_DAYS) out.push({ key, nama: m.nama, no_polis: m.no_polis, jatuh_tempo: m.jatuh_tempo, produk: m.produk, premi: m.premi, days: due - t, remind_on: KO.data.isoFromDay(due - REMIND_DAYS) });
     });
     return out.sort((a, b) => a.days - b.days);
   }
   const when = (d) => (d < 0 ? 'LEWAT ' + (-d) + ' hari' : d === 0 ? 'HARI INI' : d === 1 ? 'besok' : d + ' hari lagi');
-  const itemLine = (x, i) => (i + 1) + '. ' + (x.nama || '(tanpa nama)') + (x.polis ? ' — polis ' + x.polis : '') + ' — jatuh tempo ' + KO.data.longDate(x.jatuh_tempo) + ' (' + when(x.days) + ')' + (x.jenis_reminder ? ' · ' + x.jenis_reminder : '') + (x.catatan ? ' · ' + x.catatan : '');
+  const itemLine = (x, i) => (i + 1) + '. ' + (x.nama || '(tanpa nama)') + ((x.no_polis || x.polis) ? ' — polis ' + (x.no_polis || x.polis) : '') + ' — jatuh tempo ' + KO.data.longDate(x.jatuh_tempo) + ' (' + when(x.days) + ')' + (x.produk ? ' · ' + x.produk : '') + (x.premi ? ' · premi ' + x.premi : '');
 
   const serverOn = () => KO.store.settings.remindSource === 'server' && KO.proxy && KO.proxy.ready();
 

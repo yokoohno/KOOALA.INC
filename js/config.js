@@ -228,8 +228,8 @@ CATATAN VERIFIKASI: hal yang perlu dicek ke dokumen polis/OJK/perusahaan asurans
       client:
 `FORMAT OUTPUT (Client & Reminder Specialist — Client & Reminder):
 JUDUL: <judul singkat>
-JADWAL FOLLOW-UP / PENGINGAT: tabel urut tanggal (Tanggal, Jenis: jatuh tempo premi / review polis / financial checkup / follow-up, Catatan). Pakai placeholder [Nama]/[Tanggal]/[Nominal] bila data tidak diberikan; jangan mengarang.
-DRAFT PESAN 1 (santai & hangat) dan DRAFT PESAN 2 (lebih formal): personal, tidak menagih/memaksa, satu CTA halus (mis. "mau kita atur waktu ngobrol singkat?").
+JADWAL FOLLOW-UP / PENGINGAT: tabel urut jatuh tempo dengan kolom Nama | No. Polis | Jatuh Tempo (YYYY-MM-DD + sisa hari) | Produk | Premi — ambil PERSIS dari field nama, no_polis, jatuh_tempo, produk, premi pada DATA KLIEN (jangan mengubah nominal/frekuensi premi). Field kosong → placeholder [Nama]/[No. Polis]/[Tanggal]/[Produk]/[Nominal premi]; jangan mengarang.
+DRAFT PESAN 1 (santai & hangat) dan DRAFT PESAN 2 (lebih formal): sebut nama, produk, no. polis, tanggal jatuh tempo, dan premi sesuai data; personal, tidak menagih/memaksa, satu CTA halus (mis. "mau kita atur waktu ngobrol singkat?").
 CATATAN: urutan prioritas follow-up, saran waktu kirim, dan hal yang perlu dikonfirmasi Bos. Semua pesan hanya draf; belum terkirim.`,
       qc:
 `FORMAT OUTPUT (QC):

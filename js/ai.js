@@ -566,7 +566,7 @@
       comic: 'RINGKASAN PRODUKSI\nKomik 5 panel, karakter mili.\n\nPanel 1 (Varian B): …\nPanel 2 (Varian B): …\nPanel 3: …\nPanel 4: …\nPanel 5 (Varian A): …\n\nCHECKLIST ASET\n- Cocokkan ke feed @kooala.inc.',
       video: 'RINGKASAN PRODUKSI\nReels 9:16, 30–60 detik.\n\nShot 1 | 0–3 dtk | Visual … | VO … | Teks layar … | Audio …\nShot 2 | …\nShot 3 | …\n\nCHECKLIST ASET\n- …',
       plan: 'RINGKASAN DATA & ASUMSI\n(topik: ' + topic + ')\n\nTABEL PERBANDINGAN\nOpsi | Manfaat | Batasan | Sumber\n… | … | … | [isi dengan sumber nyata]\n\nSIMULASI HITUNGAN\nAsumsi: … (placeholder, jangan dipakai sebelum diisi data nyata)\nHasil: …\n\nCATATAN UNTUK TIM\n- Dasar hitungan untuk Ringo/Paul: …',
-      client: 'JADWAL FOLLOW-UP & REMINDER\n(topik: ' + topic + ')\n\nTanggal | Jenis | Catatan\n[tgl] | Follow-up klien | …\n[tgl] | Jatuh tempo premi | …\n[tgl] | Review polis tahunan | …\n\nDRAF PESAN REMINDER (belum dikirim)\n"Halo [Nama], sekadar mengingatkan dengan hangat bahwa … "',
+      client: 'JADWAL FOLLOW-UP & REMINDER\n(topik: ' + topic + ')\n\nNama | No. Polis | Jatuh Tempo | Produk | Premi\n[Nama] | [No. Polis] | [YYYY-MM-DD] | [Produk] | [Nominal premi]\n\nDRAF PESAN REMINDER (belum dikirim)\n"Halo [Nama], sekadar mengingatkan dengan hangat bahwa premi [Nominal premi] untuk [Produk] (polis [No. Polis]) jatuh tempo pada [Tanggal] … "',
       qc: 'STATUS QC: PERLU PERBAIKAN (template simulasi, belum ada audit nyata)\n\nSKOR 5 KRITERIA\n1. Hook: ?/5\n2. Anti-jargon: ?/5\n3. Tone & empati: ?/5\n4. Akurasi: ?/5\n5. Mobile: ?/5\n\nVERSI FINAL: (butuh API untuk menulis ulang).'
     };
     return head + tpl[task.kind] + A;

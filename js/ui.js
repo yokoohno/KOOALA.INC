@@ -599,7 +599,7 @@
 
     /* --- Adit --- */
     function paneAdit() {
-      const st = statusEl(), sum = h('div', { class: 'hint' }), tbody = h('tbody'), csvTa = h('textarea', { rows: 4, placeholder: 'nama, polis, jatuh_tempo, jenis_reminder, catatan\nBudi, P-001, 2026-12-15, Jatuh tempo premi, Kontak via WA' });
+      const st = statusEl(), sum = h('div', { class: 'hint' }), tbody = h('tbody'), csvTa = h('textarea', { rows: 4, placeholder: 'nama,no_polis,jatuh_tempo,produk,premi\nBudi Santoso,PSY-2026-00123,2026-12-15,Proteksi Jiwa Syariah,Rp 450.000 / bulan' });
       const badge = (r) => { const d = D.daysLeft(r); return d == null ? ['⚠ tanggal?', 'bad'] : d < 0 ? ['lewat ' + (-d) + ' hr', 'bad'] : d <= 2 ? [d === 0 ? 'hari ini' : d + ' hr', 'soon'] : d <= 30 ? [d + ' hr', 'ok'] : [d + ' hr', '']; };
       const passes = (r) => { const d = D.daysLeft(r); return filter === 'all' || (filter === 'bad' ? d == null : filter === 'late' ? d != null && d < 0 : d != null && d >= 0 && d <= +filter); };
       const summary = () => { const bad = draft.filter((r) => D.daysLeft(r) == null).length; sum.textContent = draft.length + ' baris · ' + draft.filter((r) => { const d = D.daysLeft(r); return d != null && d >= 0 && d <= 30; }).length + ' jatuh tempo ≤30 hari · ' + bad + ' tanggal bermasalah · hari ini ' + D.longDate(D.todayISO()) + ' (WIB)'; };
@@ -608,8 +608,8 @@
         draft.forEach((r, i) => {
           if (!passes(r) || shown >= 200) return; shown++;
           const b = h('span', { class: 'bd' }); const setB = () => { const [t, c] = badge(r); b.textContent = t; b.className = 'bd ' + c; }; setB();
-          const cell = (f, ph) => { const el = h('input', { type: 'text', value: r[f], placeholder: ph, 'aria-label': f }); el.addEventListener('input', () => { r[f] = el.value; }); el.addEventListener('change', () => { if (f === 'jatuh_tempo') { const p = D.parseDate(el.value); if (p) { r[f] = p; el.value = p; } } setB(); summary(); }); return h('td', null, el); };
-          tbody.append(h('tr', null, cell('nama', 'Nama'), cell('polis', 'No. polis'), h('td', null, h('div', { class: 'cell2' }, cell('jatuh_tempo', 'YYYY-MM-DD').firstChild, b)), cell('jenis_reminder', 'Jenis'), cell('catatan', 'Catatan'),
+          const cell = (f, ph) => { const el = h('input', { type: 'text', value: r[f], placeholder: ph, 'aria-label': f }); el.addEventListener('input', () => { r[f] = el.value; }); el.addEventListener('change', () => { if (f === 'jatuh_tempo') { const p = D.parseDate(el.value); if (p) { r[f] = p; el.value = p; } } else if (f === 'premi') { r[f] = D.cleanPremi(el.value); el.value = r[f]; } setB(); summary(); }); return h('td', null, el); };
+          tbody.append(h('tr', null, cell('nama', 'Nama'), cell('no_polis', 'No. polis'), h('td', null, h('div', { class: 'cell2' }, cell('jatuh_tempo', 'YYYY-MM-DD').firstChild, b)), cell('produk', 'Produk'), cell('premi', 'Rp … / bulan'),
             h('td', null, h('button', { class: 'mini', type: 'button', text: '✕', 'aria-label': 'Hapus baris', onclick: () => { draft.splice(i, 1); renderRows(); summary(); } }))));
         });
         if (!shown) tbody.append(h('tr', null, h('td', { colspan: 6, class: 'hint', text: draft.length ? 'Tidak ada baris yang cocok dengan filter.' : 'Belum ada data. Unggah file, impor Google Sheets, atau tempel CSV di bawah.' })));
@@ -617,7 +617,7 @@
       };
       const take = (res, label) => {
         draft = res.rows; renderRows();
-        say(st, !res.bad, label + ': ' + res.rows.length + ' baris dibaca' + (res.noHeader ? ' (tanpa header → urutan kolom dianggap nama, polis, jatuh_tempo, jenis_reminder, catatan)' : '') + (res.bad ? '; ' + res.bad + ' tanggal tak terbaca — perbaiki di tabel (format YYYY-MM-DD). Perhatian: a/b/c dianggap hari/bulan/tahun.' : '') + ' Tap Simpan untuk memakai.');
+        say(st, !res.bad, label + ': ' + res.rows.length + ' baris dibaca' + (res.noHeader ? ' (tanpa header → urutan kolom dianggap nama, no_polis, jatuh_tempo, produk, premi)' : '') + (res.bad ? '; ' + res.bad + ' tanggal tak terbaca — perbaiki di tabel (format YYYY-MM-DD). Perhatian: a/b/c dianggap hari/bulan/tahun.' : '') + ' Tap Simpan untuk memakai.');
       };
       const up = fileInput('.csv,.txt,.tsv,.xlsx,.xls', async (f) => { say(st, true, 'Membaca ' + f.name + '…'); try { take(await D.importClientsFile(f), f.name); D._name = f.name; } catch (e) { say(st, false, e.message); } });
       const filt = h('select', null, [['all', 'Semua'], ['late', 'Sudah lewat'], ['2', '≤ 2 hari'], ['7', '≤ 7 hari'], ['30', '≤ 30 hari'], ['bad', 'Tanggal bermasalah']].map(([v, t]) => h('option', { value: v, text: t })));
@@ -631,12 +631,13 @@
       } });
       renderRows();
       return h('div', { class: 'dt-pane' },
-        h('p', { class: 'hint', text: 'Format: nama, polis, jatuh_tempo, jenis_reminder, catatan. Tanggal diproses dengan zona Asia/Jakarta (disarankan YYYY-MM-DD). Adit memakai tabel ini untuk memfilter jatuh tempo & menulis draf pesan; Mili mengingatkan H-2.' }),
+        h('p', { class: 'hint', text: 'Format 5 kolom: nama, no_polis, jatuh_tempo (YYYY-MM-DD), produk, premi (mis. Rp 450.000 / bulan). File lama berkolom polis/jenis_reminder/catatan tetap terbaca (polis → no_polis; dua kolom lainnya diabaikan). Tanggal diproses dengan zona Asia/Jakarta (disarankan YYYY-MM-DD). Adit memakai tabel ini untuk memfilter jatuh tempo & menulis draf pesan; Mili mengingatkan H-2.' }),
         h('label', { class: 'f' }, h('span', { text: 'Unggah CSV / TXT / XLS / XLSX' }), up),
         h('div', { class: 'f' }, h('span', { text: 'Google Sheets (aman, tanpa dipublikasikan — Sheet di-share ke service account)' }), sid, rng, h('div', { class: 'row' }, sheetBtn)),
         h('label', { class: 'f' }, h('span', { text: 'Filter pratinjau' }), filt), sum,
-        h('div', { class: 'dt-wrap' }, h('table', { class: 'dt' }, h('thead', null, h('tr', null, ['Nama', 'Polis', 'Jatuh tempo', 'Jenis', 'Catatan', ''].map((t) => h('th', { text: t })))), tbody)),
-        h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: '+ Baris', onclick: () => { draft.push({ nama: '', polis: '', jatuh_tempo: '', jenis_reminder: '', catatan: '' }); filter = 'all'; filt.value = 'all'; renderRows(); } }),
+        h('div', { class: 'dt-wrap' }, h('table', { class: 'dt' }, h('thead', null, h('tr', null, ['Nama', 'No. Polis', 'Jatuh Tempo', 'Produk', 'Premi', ''].map((t) => h('th', { text: t })))), tbody)),
+        h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: '+ Baris', onclick: () => { draft.push({ nama: '', no_polis: '', jatuh_tempo: '', produk: '', premi: '' }); filter = 'all'; filt.value = 'all'; renderRows(); } }),
+          h('button', { class: 'primary ghost', type: 'button', text: '📋 Contoh', onclick: () => { take({ rows: D.sample(), bad: 0, noHeader: false }, 'Contoh data dummy'); filter = 'all'; filt.value = 'all'; renderRows(); } }),
           h('button', { class: 'primary ghost', type: 'button', text: '⬇ CSV', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([D.toCsv(draft)], { type: 'text/csv' })), download: 'data-nasabah.csv' }); document.body.append(a); a.click(); a.remove(); } })),
         h('label', { class: 'f' }, h('span', { text: 'Atau tempel / edit sebagai CSV' }), csvTa, h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: 'Terapkan teks ke tabel', onclick: () => take(D.rowsFromCsv(csvTa.value), 'CSV') }))),
         h('div', { class: 'row' }, h('button', { class: 'primary', type: 'button', text: 'Simpan data nasabah', onclick: () => {
@@ -644,7 +645,7 @@
           const bad = draft.filter((r) => D.daysLeft(r) == null).length;
           say(st, ok && !bad, ok ? 'Tersimpan: ' + draft.length + ' baris.' + (bad ? ' ' + bad + ' baris bertanggal tidak valid tidak akan masuk reminder.' : '') + (KO.store.settings.remindSource === 'server' ? ' Buka tab Reminder → Sinkron ke server agar Cron memakai data terbaru.' : '') : 'Gagal menyimpan (penyimpanan perangkat penuh?).');
         } }), h('button', { class: 'primary ghost', type: 'button', text: 'Kosongkan', onclick: () => { draft = []; D.setClients([], ''); renderRows(); say(st, true, 'Data nasabah dikosongkan di perangkat ini.'); } })), st,
-        h('p', { class: 'hint', text: '🔒 Data nasabah disimpan di perangkat ini. Saat Adit/Mili dipakai, sebagian baris ikut terkirim ke Gemini lewat Worker. Gemini tier gratis dapat dipakai Google untuk perbaikan produk — untuk data nasabah asli pakai akun berbilling (tier berbayar) atau samarkan nama/polis.' }));
+        h('p', { class: 'hint', text: '🔒 Data nasabah disimpan di perangkat ini. Saat Adit/Mili dipakai, sebagian baris ikut terkirim ke Gemini lewat Worker. Gemini tier gratis dapat dipakai Google untuk perbaikan produk — untuk data nasabah asli pakai akun berbilling (tier berbayar) atau samarkan nama/no. polis.' }));
     }
 
     /* --- Reminder --- */
@@ -653,7 +654,7 @@
       const draw = async () => {
         const it = R.items();
         info.textContent = 'Sumber: ' + (R.source() === 'server' ? 'server (D1)' : 'lokal di perangkat ini') + ' · ' + (it.length ? it.length + ' reminder aktif belum dikonfirmasi' : 'tidak ada reminder aktif') + (R.lastError() ? ' · ⚠ ' + R.lastError() : '');
-        list.replaceChildren(...it.map((x) => h('div', { class: 'rem-item' }, h('b', { text: x.nama || '(tanpa nama)' }), ' — ' + (x.polis ? 'polis ' + x.polis + ' — ' : '') + D.longDate(x.jatuh_tempo) + ' (' + (x.days < 0 ? 'lewat ' + (-x.days) + ' hari' : x.days === 0 ? 'hari ini' : x.days + ' hari lagi') + ')')));
+        list.replaceChildren(...it.map((x) => h('div', { class: 'rem-item' }, h('b', { text: x.nama || '(tanpa nama)' }), ' — ' + ((x.no_polis || x.polis) ? 'polis ' + (x.no_polis || x.polis) + ' — ' : '') + (x.produk ? x.produk + ' — ' : '') + (x.premi ? 'premi ' + x.premi + ' — ' : '') + D.longDate(x.jatuh_tempo) + ' (' + (x.days < 0 ? 'lewat ' + (-x.days) + ' hari' : x.days === 0 ? 'hari ini' : x.days + ' hari lagi') + ')')));
         const ps = await R.pushState();
         pst.textContent = 'Notifikasi saat aplikasi tertutup: ' + (ps.on ? 'AKTIF di perangkat ini ✔' : 'belum aktif') + (ps.support && !ps.support.ok ? ' — ' + ps.support.reason : '');
       };
