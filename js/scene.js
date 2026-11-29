@@ -37,7 +37,7 @@
   const SOFA = { x: -18.3, z: -4.2 };            // sofa menempel dinding kiri, menghadap +x
   const GLASS_X1 = 11.4, GLASS_X2 = -8.4;        // sekat kaca: meeting|kopi dan Art Director|lounge
   const CLOTH_Y = 1.55;
-  const CHAIR_COLOR = '#5a6272';                 // abu-abu slate sedang-gelap untuk semua kursi
+  const CHAIR_COLOR = '#282b33';                 // abu-abu arang (kursi gaming: hitam & abu-abu saja)
 
   function seatOf(id) { const L = LAYOUT[id]; return L.back ? { x: L.sx, z: L.zc - 2.2, rot: 0 } : { x: L.sx, z: L.zc + 2.2, rot: Math.PI }; }
   function sideOf(id) { const s = seatOf(id), L = LAYOUT[id]; return { x: L.around !== undefined ? L.around : s.x + (L.back ? -SIDE : SIDE), z: s.z }; }
@@ -47,6 +47,7 @@
   let renderer, scene, camera, ray, canvasEl;
   let sunLight, hemi, glassMats = [], glow = null;
   const lamps = [];       // {light, k}
+  let nightFill = null;   // cahaya pengisi malam (HemisphereLight)
   const walls = {};       // nama -> group (dinding + semua yang menempel padanya)
   const chars = {};       // id -> char
   const monitors = [];    // semua monitor
@@ -267,7 +268,7 @@
     // sekat kaca + dinding rendah lounge. Celah (± 4 unit) antara ujung kaca dan dinding rendah = jalan masuk lounge
     glassWall(GLASS_X1, ROOM.z0, GLASS_X1, -3.5, 5.0);                    // ruang diskusi | area kopi
     glassWall(GLASS_X2, ROOM.z0, GLASS_X2, -2.5, 5.0);                    // meja Art Director | rak buku/lampu/lounge
-    lowWall(ROOM.x0, -12, -0.5, 2.4);                                      // batas depan lounge
+    lowWall(ROOM.x0, -12, -0.5, 3.2);                                      // batas depan lounge (tinggi sama dengan sekat Gaming Room)
     buildGamingRoom();
   }
 
@@ -335,14 +336,44 @@
     [-1, 1].forEach((sd) => box(g, 0.16 * s, 0.06 * s, 0.16 * s, sd * 0.2 * s, 0.14 * s, 0.14 * s, '#16161c', { cast: false }));
     return g;
   }
+  /* ---- poster 1: platformer pixel-art ORISINAL "PIXEL QUEST" (robot kecil + bintang, tanpa karakter/merek nyata) ---- */
+  function posterPixelQuest(x, w, h) {
+    const u = 10;                                                    // 1 "piksel" = 10 px kanvas
+    const px = (c, gx, gy, gw, gh) => { x.fillStyle = c; x.fillRect(gx * u, gy * u, (gw || 1) * u, (gh || 1) * u); };
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5ec8ff'); g.addColorStop(1, '#bff0ff'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    [[3, 6], [17, 4], [11, 11]].forEach(([cx, cy]) => { px('#ffffff', cx, cy, 6, 2); px('#ffffff', cx + 1, cy - 1, 4, 1); });         // awan pixel
+    for (let i = 0; i < 28; i++) { const hh = 4 + Math.round(2 * Math.sin(i * 0.5)); px('#3bbf6b', i, 29 - hh, 1, hh); px('#2a9d57', i, 29 - hh, 1, 1); }  // bukit
+    for (let i = 0; i < 28; i++) { px(i % 2 ? '#c9743a' : '#e08a4a', i, 33, 1, 2); px(i % 2 ? '#e08a4a' : '#c9743a', i, 35, 1, 2); }               // lantai bata
+    px('#c9743a', 4, 21, 5, 1); [4, 5, 6, 7, 8].forEach((bx, i) => px(i === 2 ? '#ffd166' : '#e08a4a', bx, 20, 1, 1));                               // platform
+    px('#ffd166', 19, 11, 3, 3); px('#fff0a8', 20, 12, 1, 1); px('#ffd166', 20, 10, 1, 1); px('#ffd166', 20, 14, 1, 1); px('#ffd166', 18, 12, 1, 1); px('#ffd166', 22, 12, 1, 1);   // bintang
+    // robot pahlawan: kepala teal berantena, mata putih, badan biru, lompat
+    px('#2ec4b6', 11, 22, 5, 4); px('#ffffff', 12, 23, 1, 1); px('#ffffff', 14, 23, 1, 1); px('#14141a', 12, 24, 1, 1); px('#14141a', 14, 24, 1, 1); px('#ff4f6d', 13, 21, 1, 1); px('#ff4f6d', 13, 20, 1, 1);
+    px('#3a6ea5', 11, 26, 5, 3); px('#ffd166', 13, 27, 1, 1); px('#2ec4b6', 9, 26, 2, 1); px('#2ec4b6', 16, 25, 2, 1); px('#232730', 11, 29, 2, 1); px('#232730', 14, 29, 2, 1);
+    x.fillStyle = '#17112b'; x.fillRect(0, 0, w, 62); x.fillStyle = '#ffd166'; x.font = '800 40px "Arial Black", Impact, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PIXEL QUEST', w / 2, 32);
+    x.fillStyle = '#17112b'; x.fillRect(0, h - 40, w, 40); x.fillStyle = '#e8dcff'; x.font = '700 18px system-ui, sans-serif'; x.fillText('1-2 PLAYERS  •  PRESS START', w / 2, h - 20);
+  }
+  /* ---- poster 2: sunset neon ORISINAL "NEON DRIVE" (matahari, palem, kota, mobil siluet — bukan logo/seni resmi game mana pun) ---- */
+  function posterNeonDrive(x, w, h) {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2a0f55'); g.addColorStop(0.45, '#c2338c'); g.addColorStop(0.72, '#ff8a3c'); g.addColorStop(1, '#ffd166'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#ffe9a8'; x.beginPath(); x.arc(w / 2, 214, 78, 0, 7); x.fill();
+    x.fillStyle = 'rgba(194,51,140,.9)'; for (let i = 0; i < 6; i++) x.fillRect(w / 2 - 80, 222 + i * 14, 160, 4 + i);                 // garis matahari
+    x.fillStyle = '#1a0b36'; [[10, 70], [38, 110], [76, 84], [118, 130], [160, 96], [200, 120], [236, 80]].forEach(([bx, bh]) => x.fillRect(bx, 292 - bh * 0.6, 34, bh * 0.6 + 40));   // gedung
+    x.fillStyle = '#ff4fa0'; for (let i = 0; i < 18; i++) x.fillRect(14 + (i * 37) % 250, 252 + ((i * 53) % 40), 4, 4);                 // jendela
+    x.fillStyle = '#12082a'; x.fillRect(0, 330, w, 60);
+    x.strokeStyle = '#ff4fa0'; x.lineWidth = 2; for (let i = 0; i <= 8; i++) { x.beginPath(); x.moveTo(w / 2, 330); x.lineTo(i * w / 8, h); x.stroke(); }   // grid jalan
+    x.fillStyle = '#0d0620'; x.fillRect(96, 300, 90, 20); x.fillRect(112, 286, 56, 16); x.fillStyle = '#ffd166'; x.fillRect(100, 308, 10, 6); x.fillRect(172, 308, 10, 6); // mobil siluet
+    x.fillStyle = '#0d0620'; [[34, 0.9], [246, 1]].forEach(([px0, sc]) => { x.fillRect(px0, 230, 6, 110); for (let i = 0; i < 5; i++) { x.save(); x.translate(px0 + 3, 232); x.rotate(-1.2 + i * 0.6); x.fillRect(0, -3, 38 * sc, 6); x.restore(); } });   // palem
+    x.fillStyle = '#17112b'; x.fillRect(0, 0, w, 70); x.fillStyle = '#ff9ccd'; x.shadowColor = '#ff4fa0'; x.shadowBlur = 14; x.font = '800 44px "Arial Black", Impact, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('NEON DRIVE', w / 2, 36); x.shadowColor = 'transparent';
+    x.fillStyle = '#e8dcff'; x.font = '700 16px system-ui, sans-serif'; x.fillText('COMING SOON', w / 2, 372);
+  }
   function buildGamingRoom() {
     const cx = (GM.x0 + GM.x1) / 2, cz = (GM.z0 + GM.z1) / 2, W = GM.x1 - GM.x0, D = GM.z1 - GM.z0;
     const floor = new T.Mesh(new T.PlaneGeometry(W, D), new T.MeshLambertMaterial({ color: '#3b3055' }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0.01, cz); floor.receiveShadow = true; scene.add(floor);
     for (let i = 0; i < 6; i++) box(null, W, 0.02, 0.06, cx, 0.025, GM.z0 + 1.0 + i * 2.1, '#2e2548', { cast: false });   // garis papan lantai
-    wallGroup('gm_left', GM.x0, cz, Math.PI / 2, D, '#6f6290');
+    const gmLeft = wallGroup('gm_left', GM.x0, cz, Math.PI / 2, D, '#6f6290');
     const back = wallGroup('gm_back', cx, GM.z1, Math.PI, W, '#5f5284');
-    wallGroup('gm_right', GM.x1, cz, -Math.PI / 2, D, '#6f6290');
+    const gmRight = wallGroup('gm_right', GM.x1, cz, -Math.PI / 2, D, '#6f6290');
     // dinding pembatas rendah dengan bukaan pintu (setengah tinggi: tetap bisa dilihat dari kamera "dollhouse")
     lowWall(GM.x0, GM_DOOR.x0, ROOM.z1, 3.2); lowWall(GM_DOOR.x1, GM.x1, ROOM.z1, 3.2);
     box(null, GM_DOOR.x1 - GM_DOOR.x0, 0.04, 1.0, (GM_DOOR.x0 + GM_DOOR.x1) / 2, 0.04, ROOM.z1, '#7a6a55', { cast: false });   // ambang pintu
@@ -387,6 +418,15 @@
       x.shadowColor = '#8a5cff'; x.fillStyle = '#e8dcff'; x.font = '800 60px "Arial Black", Impact, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GAMING ROOM', w / 2, h / 2 + 3);
     });
     const sign = new T.Mesh(new T.PlaneGeometry(6.4, 1.6), new T.MeshBasicMaterial({ map: sg.tex, transparent: true })); sign.position.set(-(GM_TV.x - cx), 8.3, 0.1); back.add(sign);
+    // dua poster game orisinal (pixel-art) di dinding samping kiri & kanan, SALING BERHADAPAN (z sama = tengah dinding, tengah tinggi); menempel pada grup dinding agar ikut memudar
+    const PZ = cz, PW = 2.6, PH = 3.6, PY = 5.0;
+    const hang = (wall, lx, pic, accent) => {
+      box(wall, PW + 0.3, PH + 0.3, 0.14, lx, PY, 0.07, '#17112b', { cast: false });
+      box(wall, PW + 0.14, PH + 0.14, 0.18, lx, PY, 0.09, accent, { cast: false });
+      const m = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ map: canvasTex(280, 390, pic).tex, color: 0xe6e6e6 })); m.position.set(lx, PY, 0.19); wall.add(m);
+    };
+    hang(gmLeft, -(PZ - cz), posterPixelQuest, '#ffd166');                                           // dinding x = GM.x0 (rotasi +90°: x lokal = −(z − cz))
+    hang(gmRight, (PZ - cz), posterNeonDrive, '#ff4fa0');                                            // dinding x = GM.x1 (rotasi −90°: x lokal = +(z − cz))
     // dua lampu lantai neon ungu di sudut kiri & kanan (kembar)
     [GM.x0 + 0.9, GM.x1 - 0.9].forEach((lx) => {
       box(null, 0.14, 4.6, 0.14, lx, 2.3, GM.z1 - 0.9, '#2b2738'); box(null, 0.24, 3.8, 0.24, lx, 2.5, GM.z1 - 0.9, '#8a5cff', { cast: false, mat: basic('#8a5cff') });
@@ -455,14 +495,7 @@
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach((p) => box(null, 0.18, 1.0, 0.18, CTX + p[0] * 0.9, 0.5, CTZ + p[1] * 0.8, '#b98d5a'));
     box(null, 0.5, 0.35, 0.5, CTX - 0.3, 1.27, CTZ - 0.2, '#ffffff'); box(null, 0.4, 0.05, 0.4, CTX - 0.3, 1.47, CTZ - 0.2, '#6b4423');
 
-    const VX = ROOM.x0 + 1.0, VZ = -9.0;                                                     // meja samping + vas bunga (sudut kiri-belakang)
-    box(null, 1.6, 0.16, 1.6, VX, 1.7, VZ, '#e8c99b');
-    box(null, 1.4, 1.6, 1.4, VX, 0.8, VZ, '#d4b283');
-    box(null, 0.7, 0.9, 0.7, VX, 2.2, VZ, '#7fdca0'); box(null, 0.12, 1.2, 0.12, VX, 3.2, VZ, '#3fa86a');
-    [['#ff6b9d', -0.3, 0.1], ['#ffd166', 0.3, -0.1], ['#b388ff', 0, 0.3], ['#ff9f43', 0.15, -0.3]].forEach((f, i) => {
-      box(null, 0.12, 0.8, 0.12, VX + f[1] * 0.5, 3.0 + i * 0.05, VZ + f[2] * 0.5, '#3fa86a');
-      box(null, 0.5, 0.5, 0.5, VX + f[1], 3.6 + i * 0.12, VZ + f[2], f[0]);
-    });
+    /* (meja kecil samping lounge dihapus) */
 
     const LX = -11.0, LZ = -10.8;                                                            // lampu lantai (di antara rak buku dan sekat kaca)
     floorLamp(LX, LZ, 0.9);                                                                  // sama persis dengan lampu berdiri di dinding kanan
@@ -565,6 +598,11 @@
 
     // lampu di atas area meja kerja
     addLamp(8, 8, 4.8, 0xffeccc, 32, 0.9);
+    // lampu tambahan agar malam hari meja kerja & sudut ruangan tetap terang (menyala otomatis bersama lampu lain saat gelap)
+    addLamp(2.5, 7.5, 4.8, 0xffeccc, 26, 0.8); addLamp(14.0, 7.5, 4.8, 0xffeccc, 26, 0.8);   // kiri & kanan blok meja tim
+    addLamp(-4.0, 7.0, -5.0, 0xffe6c0, 24, 0.8);                                              // meja Mili
+    addLamp(-14.0, 7.0, -6.0, 0xffd9b0, 24, 0.7);                                             // lounge
+    addLamp(9.0, 7.0, 11.5, 0xffeccc, 30, 0.6);                                               // lorong depan
 
     function floorLamp(x, z, dx) {                                                           // lampu berdiri voxel, cahaya hangat (senada lampu kiri)
       box(null, 0.8, 0.12, 0.8, x, 0.06, z, '#444a5e');
@@ -572,13 +610,23 @@
       box(null, 1.1, 0.9, 1.1, x, 5.3, z, null, { mat: basic(0xfff1c9), cast: false });
       addLamp(x + dx, 5.2, z + 0.2, 0xffe2a8, 22, 1.25);
     }
+    function flowerPlant(x, z, s) {                                                         // pot + daun hijau + bunga kotak warna-warni
+      box(null, 1.2 * s, 1.1 * s, 1.2 * s, x, 0.55 * s, z, '#c97b4a');
+      box(null, 0.2 * s, 1.6 * s, 0.2 * s, x, 1.9 * s, z, '#3fa86a');
+      box(null, 1.3 * s, 0.8 * s, 1.3 * s, x, 2.7 * s, z, '#4fcf80');
+      [['#ff6b9d', -0.3, 0.1], ['#ffd166', 0.3, -0.1], ['#b388ff', 0, 0.3], ['#ff9f43', 0.15, -0.3]].forEach((f, i) => {
+        box(null, 0.12 * s, 0.9 * s, 0.12 * s, x + f[1] * 0.5 * s, 3.3 * s + i * 0.05, z + f[2] * 0.5 * s, '#3fa86a');
+        box(null, 0.5 * s, 0.5 * s, 0.5 * s, x + f[1] * s * 1.2, 3.95 * s + i * 0.12, z + f[2] * s * 1.2, f[0]);
+      });
+    }
     function plant(x, z, s) {
       box(null, 1.2 * s, 1.1 * s, 1.2 * s, x, 0.55 * s, z, '#c97b4a');
       box(null, 0.2 * s, 1.6 * s, 0.2 * s, x, 1.9 * s, z, '#3fa86a');
       box(null, 1.5 * s, 1.0 * s, 1.5 * s, x, 3.0 * s, z, '#4fcf80');
       box(null, 1.0 * s, 0.9 * s, 1.0 * s, x + 0.2 * s, 3.9 * s, z - 0.1 * s, '#6fe09a');
     }
-    plant(ROOM.x0 + 1.0, ROOM.z0 + 1.0, 1); plant(ROOM.x1 - 1.2, ROOM.z1 - 1.5, 1); floorLamp(ROOM.x1 - 1.2, -1.0, -0.9);   // lampu berdiri menggantikan pohon di dinding kanan (z −1, antara jendela & papan logo)
+    flowerPlant(ROOM.x0 + 1.0, ROOM.z0 + 1.0, 1);                                            // tanaman hias warna-warni pindah ke sudut bekas tanaman hijau (lounge)
+    plant(ROOM.x1 - 1.2, ROOM.z1 - 1.5, 1); floorLamp(ROOM.x1 - 1.2, -1.0, -0.9);   // lampu berdiri menggantikan pohon di dinding kanan (z −1, antara jendela & papan logo)
   }
   /* meja diskusi bundar (kayu terang) + 4 kursi abu-abu menghadap meja */
   function meetingSet() {
@@ -736,13 +784,22 @@
     buildDeskGlass();
     KO.TEAM.forEach((e) => { const s = seatOf(e.id), L = LAYOUT[e.id]; chair(s.x, s.z, CHAIR_COLOR, L.back ? Math.PI : 0); });
   }
-  /* kursi: sandaran di sisi +z lokal (menghadap −z); yaw memutar ke arah hadap */
-  function chair(x, z, color, yaw) {
+  /* kursi GAMING (voxel): sandaran tinggi berbentuk bucket dengan sayap samping, bantal kepala & pinggang beraksen warna, sandaran tangan, dudukan sporty + dasar 5 kaki beroda.
+     Dudukan tetap setinggi/selebar kursi lama (y 0.84) sehingga pose duduk karakter tidak berubah. Sandaran di sisi +z lokal (menghadap −z); yaw memutar ke arah hadap. */
+  function chair(x, z, color, yaw, accent) {
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = yaw || 0; scene.add(g);
-    box(g, 1.6, 0.14, 1.6, 0, 0.84, 0, color);
-    box(g, 1.6, 1.5, 0.16, 0, 1.6, 0.78, color);
-    box(g, 0.18, 0.6, 0.18, 0, 0.45, 0, '#2f3340');
-    box(g, 1.3, 0.1, 0.18, 0, 0.1, 0, '#2f3340'); box(g, 0.18, 0.1, 1.3, 0, 0.1, 0, '#2f3340');
+    const body = color || CHAIR_COLOR, ac = accent || '#6a6f7b', dk = '#14151a';   // hitam + abu-abu
+    box(g, 1.6, 0.16, 1.6, 0, 0.84, 0, dk);                                              // dudukan (bucket seat)
+    box(g, 1.1, 0.12, 1.5, 0, 0.94, -0.02, body);                                        // bantalan duduk
+    [-1, 1].forEach((sd) => box(g, 0.28, 0.24, 1.5, sd * 0.66, 0.98, -0.02, ac));        // bolster sisi dudukan (aksen)
+    box(g, 1.5, 1.6, 0.22, 0, 1.7, 0.86, dk);                                            // sandaran (puncak chair = tengah kepala agen ≈ y 2.8)
+    box(g, 0.95, 1.3, 0.12, 0, 1.65, 0.72, body);                                         // bantalan sandaran
+    [-1, 1].forEach((sd) => { box(g, 0.3, 1.2, 0.5, sd * 0.68, 1.55, 0.66, ac); });      // sayap/bolster samping sandaran
+    box(g, 0.8, 0.5, 0.2, 0, 2.55, 0.84, dk); box(g, 0.62, 0.36, 0.14, 0, 2.55, 0.72, ac);   // headrest + bantal kepala
+    box(g, 0.74, 0.34, 0.16, 0, 1.3, 0.66, ac);                                          // bantal pinggang (lumbar)
+    [-1, 1].forEach((sd) => { box(g, 0.16, 0.7, 0.16, sd * 0.94, 1.15, 0.2, dk); box(g, 0.22, 0.12, 0.9, sd * 0.94, 1.55, 0.05, body); });   // sandaran tangan
+    box(g, 0.2, 0.55, 0.2, 0, 0.5, 0, '#2f3340');                                          // tiang gas
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; box(g, 0.2, 0.1, 0.9, Math.sin(a) * 0.45, 0.2, Math.cos(a) * 0.45, '#2f3340', { ry: a }); box(g, 0.24, 0.24, 0.24, Math.sin(a) * 0.9, 0.12, Math.cos(a) * 0.9, '#14151a', { cast: false }); }
     return g;
   }
 
@@ -1011,8 +1068,7 @@
     let fs = 48; x.font = '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui';
     while (fs > 26 && x.measureText(label).width + 170 > w - 16) { fs -= 2; x.font = '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui'; }   // teks panjang → kecilkan agar muat
     const tw = x.measureText(label).width, ph = 88, pw = 100 + tw + 70, px = (w - pw) / 2, py = (h - ph) / 2;
-    x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
-    x.fillStyle = alert ? 'rgba(255,243,205,.99)' : 'rgba(255,255,255,.97)'; rr(x, px, py, pw, ph, ph / 2); x.fill(); x.shadowColor = 'transparent';
+    x.fillStyle = alert ? 'rgba(255,243,205,.5)' : 'rgba(255,255,255,.5)'; rr(x, px, py, pw, ph, ph / 2); x.fill();   // latar 50% transparan (tanpa bayangan agar tidak tembus)
     x.lineWidth = sel ? 7 : 4; x.strokeStyle = alert ? '#e8590c' : e.color; rr(x, px, py, pw, ph, ph / 2); x.stroke();
     x.fillStyle = e.color; x.beginPath(); x.arc(px + 46, h / 2, 34, 0, 7); x.fill();
     drawIcon(x, icon, px + 46, h / 2, 24, '#1d2433');
@@ -1410,8 +1466,7 @@
     if (key === board.key) return; board.key = key;
     const x = board.cv.getContext('2d'), w = board.cv.width, h = board.cv.height;
     x.clearRect(0, 0, w, h);
-    x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
-    x.fillStyle = 'rgba(255,255,255,.97)'; rr(x, 14, 14, w - 28, h - 34, 40); x.fill(); x.shadowColor = 'transparent';
+    x.fillStyle = 'rgba(255,255,255,.5)'; rr(x, 14, 14, w - 28, h - 34, 40); x.fill();   // latar 50% transparan
     x.font = '600 38px Fredoka, "Comic Sans MS", system-ui'; x.textBaseline = 'middle';
     [[a, 0], [d, 1]].forEach(([c, i]) => {
       x.fillStyle = c.emp.color; x.beginPath(); x.arc(i ? w - 50 : 50, 52, game.turn === i ? 20 : 14, 0, 7); x.fill();
@@ -1620,7 +1675,8 @@
     const ang = Math.max(0, Math.min(1, (h - 5.5) / 13.5)) * Math.PI;
     sunLight.position.set(Math.cos(ang) * 22 * -1 + 6, Math.max(7, Math.sin(ang) * 28), 14);
     const night = clamp(h < 5.5 || h > 19.5 ? 1 : (h < 7 ? (7 - h) / 1.5 : (h > 18 ? (h - 18) / 1.5 : 0)), 0, 1);
-    lamps.forEach((l) => { l.light.intensity = night * l.k; });             // lampu ruangan menyala saat gelap
+    lamps.forEach((l) => { l.light.intensity = night * l.k; });
+    if (nightFill) nightFill.intensity = night * 0.42;                       // cahaya pengisi hangat-dingin: sudut tidak pernah pekat saat malam             // lampu ruangan menyala saat gelap
     if (glow) glow.material.opacity = 0.32 + night * 0.5;                    // backlight logo lebih terasa saat malam
   };
 
@@ -1739,6 +1795,7 @@
     scene = new T.Scene(); scene.background = new T.Color(0x7b9db3); scene.fog = new T.Fog(0x7b9db3, 80, 160);
     camera = new T.PerspectiveCamera(42, 1, 0.1, 300); ray = new T.Raycaster();
     hemi = new T.HemisphereLight(0xece6dc, 0x948268, 0.8); scene.add(hemi);
+    nightFill = new T.HemisphereLight(0xc4ccff, 0x6a5a48, 0); scene.add(nightFill);
     sunLight = new T.DirectionalLight(0xf6ecd8, 0.8); sunLight.position.set(-10, 24, 14); sunLight.castShadow = true;
     const sh = sunLight.shadow; sh.mapSize.set(window.innerWidth < 800 ? 1024 : 2048, window.innerWidth < 800 ? 1024 : 2048);
     sh.camera.left = -34; sh.camera.right = 34; sh.camera.top = 30; sh.camera.bottom = -30; sh.camera.near = 1; sh.camera.far = 80; sh.bias = -0.0006;
