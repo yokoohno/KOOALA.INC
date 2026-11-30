@@ -188,12 +188,26 @@
     return { signal: ctl.signal, done: () => clearTimeout(t) };
   }
   function httpError(status, body, retrySec) {
-    let detail = '';
-    try { const j = JSON.parse(body); detail = (j.error && (j.error.message || j.error)) || j.message || ''; } catch (e) { detail = (body || '').slice(0, 120); }
-    if (typeof detail !== 'string') detail = JSON.stringify(detail).slice(0, 120);
+    let detail = '', diagnostic = '';
+    try {
+      const j = JSON.parse(body), e = j.error || j;
+      detail = (e && (e.message || e)) || j.message || '';
+      const ds = (e && e.details) || [];
+      const q = ds.find(x => x && (x['@type'] || '').includes('QuotaFailure'));
+      const v = q && q.violations && q.violations[0];
+      const ri = ds.find(x => x && (x['@type'] || '').includes('RetryInfo'));
+      if (v) diagnostic = ' [Kuota: ' + (v.quotaId || 'tidak disebut') + '; metrik: ' + (v.quotaMetric || 'tidak disebut') + '; model: ' + ((v.quotaDimensions && v.quotaDimensions.model) || 'tidak disebut') + '; nilai: ' + (v.quotaValue || 'tidak disebut') + ']';
+      if (ri && ri.retryDelay) diagnostic += ' [RetryInfo: ' + ri.retryDelay + ']';
+    } catch (e) { detail = (body || '').slice(0, 300); }
+    if (typeof detail !== 'string') detail = JSON.stringify(detail).slice(0, 300);
     if (status === 401 || status === 403) return new AIError('auth', 'API key ditolak (' + status + '). Periksa key, endpoint, dan izin akun. ' + detail);
     if (status === 404) return new AIError('notfound', 'Endpoint atau model tidak ditemukan (404). Periksa URL dan nama model. ' + detail);
-    if (status === 429) { const w = retrySec > 0 && retrySec <= 600 ? Math.ceil(retrySec) : 60; setCooldown(w); return new AIError('rate', 'Batas permintaan/kuota penyedia tercapai (429). Aplikasi TIDAK mengulang otomatis — tunggu ±' + w + ' detik lalu kirim ulang. ' + detail); }
+    if (status === 429) {
+      const daily = /PerDay|per_day|requests_per_day/i.test(diagnostic + ' ' + detail);
+      const w = retrySec > 0 && retrySec <= 600 ? Math.ceil(retrySec) : 60;
+      setCooldown(w);
+      return new AIError('rate', (daily ? 'Kuota harian Gemini kemungkinan habis. Menunggu 60 detik TIDAK akan memulihkannya; cek reset kuota/model di AI Studio. ' : 'Gemini membatasi laju permintaan atau token (429). ') + 'Detail Google: ' + detail.slice(0, 700) + diagnostic);
+    }
     if (status === 400 && /location is not supported/i.test(detail)) return new AIError('geo', 'Gemini menolak lokasi server (400). Worker Cloudflare kebetulan berjalan di pusat data yang tidak didukung Google (mis. Hong Kong). Perbaikan: di Worker aktifkan Placement → wilayah gcp:us-east4 (lihat PANDUAN-CLOUDFLARE.md bagian "Error lokasi"), lalu deploy ulang. Tidak dicoba ulang otomatis.');
     if (status === 413) return new AIError('toolarge', 'Permintaan terlalu besar (413). Tidak dicoba ulang otomatis. Persingkat pesan/lampiran atau mulai topik baru. ' + detail);
     if (status >= 500) return new AIError('server', 'Server penyedia sedang bermasalah (' + status + '). Coba lagi sebentar lagi.');
@@ -543,26 +557,16 @@
     });
   }
 
-  /* hasil: { text, simulated, error? } — bila API gagal & fallback aktif, simulasi diberi tanda jelas */
+  /* Simulasi hanya bila provider Simulation dipilih eksplisit. */
   async function complete(req, signal) {
-    if (useN8n(req.emp)) {                         // Lennon & Bhola → n8n AI Agent masing-masing; TIDAK jatuh diam-diam ke Gemini (kuota Gemini tidak ikut terpakai)
+    if (useN8n(req.emp)) {
       try { return { text: await callN8n(req, signal), simulated: false, via: 'n8n' }; }
-      catch (err) {
-        const msg = 'n8n: ' + humanize(err);
-        if (KO.store.settings.simFallback) return { text: req.sim(), simulated: true, error: msg };
-        throw new AIError('failed', msg);
-      }
+      catch (err) { throw new AIError(err && err.code || 'failed', 'n8n: ' + humanize(err)); }
     }
     const cfg = effective();
     if (cfg.type === 'simulation') return { text: req.sim(), simulated: true };
-    try {
-      return { text: await real(req, signal), simulated: false };
-    } catch (err) {                                                                  // tidak ada fallback diam-diam ke provider/model lain; paling jauh simulasi yang diberi label jelas
-      const msg = humanize(err);
-      const stop = !!(err && (err.code === 'rate' || err.code === 'toolarge'));      // 429/413: hentikan antrean, jangan mencoba lagi
-      if (KO.store.settings.simFallback) return { text: req.sim(), simulated: true, error: msg, stop };
-      throw new AIError(stop ? err.code : 'failed', msg);
-    }
+    try { return { text: await real(req, signal), simulated: false }; }
+    catch (err) { throw new AIError(err && err.code || 'failed', humanize(err)); }
   }
 
   async function test() {
