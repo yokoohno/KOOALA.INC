@@ -662,6 +662,30 @@
     return { indent: Math.floor(Math.random() * 4), toks };
   }
 
+  /* logo lingkaran "pacman" (lingkaran dengan irisan) — bentuk generik buatan sendiri, bukan logo merek. back=true → menghadap ke belakang (−z). */
+  function pacLogo(parent, r, x, y, z, color, back) {
+    const m = new T.Mesh(new T.CircleGeometry(r, 40, 0.55, Math.PI * 2 - 1.1), new T.MeshLambertMaterial({ color, side: T.DoubleSide }));
+    m.position.set(x, y, z); if (back) m.rotation.y = Math.PI; parent.add(m); return m;
+  }
+  /* MacBook Pro untuk Mili: bodi space-gray, dek keyboard + trackpad, layar terbuka agak condong ke belakang, logo pacman di punggung layar. */
+  function makeLaptop(parent, owner, x, z) {
+    const g = new T.Group(); g.position.set(x, DESK_Y, z); parent.add(g);
+    const W = 1.9, D = 1.25, LH = 1.2, base = box(g, W, 0.08, D, 0, 0.04, 0.85, '#a3a7b0');
+    box(g, 1.62, 0.012, 0.52, 0, 0.086, 0.74, '#2a2d35', { cast: false });          // area keyboard
+    box(g, 0.62, 0.01, 0.36, 0, 0.085, 1.2, '#b9bdc6', { cast: false });            // trackpad
+    const hinge = new T.Group(); hinge.position.set(0, 0.08, 0.24); hinge.rotation.x = -0.3; g.add(hinge);   // layar condong ke belakang
+    const lid = box(hinge, W, LH, 0.05, 0, LH / 2, 0, '#8e929c');                    // tutup layar (space gray)
+    box(hinge, W - 0.04, LH - 0.04, 0.01, 0, LH / 2, 0.028, '#0b0c10', { cast: false });   // bezel hitam tipis
+    const sw = 1.76, sh = 1.1, cvs = document.createElement('canvas'); cvs.width = 320; cvs.height = Math.round(320 * sh / sw);
+    const tex = new T.CanvasTexture(cvs), sm = new T.MeshBasicMaterial({ map: tex });
+    const screen = new T.Mesh(new T.PlaneGeometry(sw, sh), sm); screen.position.set(0, LH / 2 + 0.01, 0.035); hinge.add(screen);
+    pacLogo(hinge, 0.17, 0, LH / 2, -0.027, '#e9ebef', true);                        // logo besar di punggung layar
+    const m = { owner, canvas: cvs, ctx: cvs.getContext('2d'), tex, mat: sm, lines: [], last: 0, state: '', scroll: 0 };
+    for (let i = 0; i < 14; i++) m.lines.push(genLine());
+    if (owner) { lid.userData.emp = owner; screen.userData.emp = owner; base.userData.emp = owner; pickables.push(lid, screen, base); }
+    monitors.push(m); drawMonitor(m, 'off');
+    return m;
+  }
   function makeMonitor(parent, w, h, owner, rotY, x, z, imac) {
     const g = new T.Group(); g.position.set(x, DESK_Y, z); g.rotation.y = rotY; parent.add(g);
     let cy, frame, sz = 0.075;
@@ -674,6 +698,8 @@
       box(g, W, H, 0.02, 0, base + H / 2, 0.05, '#f6f7f9', { cast: false });         // bezel depan putih
       box(g, W, chin, 0.024, 0, base + chin / 2, 0.052, '#dcdfe5', { cast: false }); // dagu perak
       box(g, 0.035, 0.035, 0.03, 0, base + H - b / 2, 0.062, '#2a2d35', { cast: false }); // kamera
+      pacLogo(g, 0.034, 0, base + chin / 2, 0.066, '#8d929c', false);               // logo kecil di dagu
+      pacLogo(g, 0.15, 0, base + H * 0.55, -0.052, '#f4f5f7', true);                 // logo besar di punggung
       cy = base + chin + h / 2; sz = 0.063;
     } else {
       box(g, 0.2, 0.55, 0.2, 0, 0.28, -0.1, '#2b2f3c'); box(g, 0.9, 0.08, 0.6, 0, 0.04, -0.1, '#2b2f3c');
@@ -719,9 +745,12 @@
     if (dual) {                                                  // Paul: 2 iMac miring sedikit ke dalam
       makeMonitor(g, 1.8, 1.12, owner, 0.32, lc - 1.05, 0.1, true);       // 2 × iMac
       makeMonitor(g, 1.8, 1.12, owner, -0.32, lc + 1.05, 0.1, true);
-    } else makeMonitor(g, 2.2, 1.3, owner, 0, lc, 0.1);
-    box(g, 1.7, 0.07, 0.55, lc, DESK_Y + 0.035, 0.92, '#f4f4f8');             // keyboard
-    box(g, 0.3, 0.06, 0.45, lc + dir * 1.3, DESK_Y + 0.03, 0.9, '#f4f4f8');   // mouse
+    } else if (e.look === 'mili') makeLaptop(g, owner, lc, 0.1);                  // Mili: MacBook Pro (keyboard & trackpad menyatu)
+    else makeMonitor(g, 2.2, 1.3, owner, 0, lc, 0.1);
+    if (e.look !== 'mili') {
+      box(g, 1.7, 0.07, 0.55, lc, DESK_Y + 0.035, 0.92, '#f4f4f8');             // keyboard
+      box(g, 0.3, 0.06, 0.45, lc + dir * 1.3, DESK_Y + 0.03, 0.9, '#f4f4f8');   // mouse
+    }
     const mug = new T.Group(); mug.position.set(lc + dir * (near ? -1.9 : 1.9), DESK_Y, 0.9); g.add(mug);
     box(mug, 0.46, 0.5, 0.46, 0, 0.25, 0, '#ffffff'); box(mug, 0.36, 0.05, 0.36, 0, 0.5, 0, '#6b4423'); box(mug, 0.12, 0.26, 0.12, 0.3, 0.25, 0, '#ffffff');
     if (owner) makeSteam(mug, 0, 0.62, 0, 0.4, 1.0, 4, () => { const c = chars[owner]; return !!c && (c.mode === 'work' || c.busy) && c.loc.kind === 'desk'; });
