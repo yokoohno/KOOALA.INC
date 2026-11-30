@@ -335,7 +335,8 @@
       const btn = h('button', { class: 'mini', type: 'button', text: v && v.uri ? '↻ Buat ulang' : '🎬 Buat video' });
       btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
-        if (!window.confirm('Buat klip video 8 detik dengan Veo?\n\nIni panggilan API BERBAYAR ke akun Google AI Anda (butuh billing aktif). Tarif: cek ai.google.dev/pricing.\nProses ±1–6 menit — biarkan aplikasi terbuka.')) return;
+        if (!btn._armed) { btn._armed = true; btn.textContent = '⚠ Berbayar (Veo) — tap lagi untuk lanjut'; note('Klip 8 detik memakai API BERBAYAR ke akun Google AI Anda (butuh billing aktif; tarif: ai.google.dev/pricing). Proses ±1–6 menit, biarkan aplikasi terbuka. Tap tombol sekali lagi untuk melanjutkan.'); setTimeout(() => { if (btn._armed && !btn.disabled) { btn._armed = false; btn.textContent = v && v.uri ? '↻ Buat ulang' : '🎬 Buat video'; note(''); } }, 8000); return; }
+        btn._armed = false;
         btn.disabled = true; btn.textContent = '⏳ Membuat…'; note('');
         const r = await KO.actions.makeVideo(w.id, sh.shot, sh.text, (n) => { btn.textContent = '⏳ Menunggu ' + (n * 10) + ' dtk'; });
         if (!r.ok) { U.toast('⚠ ' + r.error); }
@@ -638,6 +639,7 @@
       const draw = () => {
         const folders = {}; files.forEach((f) => { (folders[f.folder] = folders[f.folder] || []).push(f); });
         cnt.textContent = files.length + ' file · ' + total().toLocaleString('id-ID') + ' / ' + D.LIM.bholaStore.toLocaleString('id-ID') + ' karakter';
+        if (armed) { clearTimeout(armed); armed = 0; }
         delBtn.textContent = '🗑 Hapus terpilih' + (sel.size ? ' (' + sel.size + ')' : ''); delBtn.disabled = !sel.size;
         allBtn.textContent = sel.size && sel.size === files.length ? 'Batal pilih' : 'Pilih semua';
         if (!files.length) { listEl.replaceChildren(h('p', { class: 'hint', text: 'Belum ada file. Unggah file atau folder di bawah.' })); return; }
@@ -661,9 +663,12 @@
         });
         listEl.replaceChildren(...nodes);
       };
+      let armed = 0;
       const delBtn = h('button', { class: 'primary ghost danger', type: 'button', onclick: () => {
         if (!sel.size) return;
-        const n = sel.size; if (!confirm('Hapus ' + n + ' file dari pustaka Bhola? Tidak bisa dibatalkan.')) return;
+        const n = sel.size;
+        if (!armed) { armed = setTimeout(() => { armed = 0; draw(); }, 6000); delBtn.textContent = '⚠ Yakin hapus ' + n + ' file? Tap lagi'; say(st, false, 'Tap "Hapus" sekali lagi dalam 6 detik untuk menghapus ' + n + ' file. Tidak bisa dibatalkan.'); return; }
+        clearTimeout(armed); armed = 0;
         files = files.filter((f) => !sel.has(key(f))); sel.clear(); open.clear();
         if (persist()) say(st, true, n + ' file dihapus.'); draw();
       } });
