@@ -662,15 +662,28 @@
     return { indent: Math.floor(Math.random() * 4), toks };
   }
 
-  function makeMonitor(parent, w, h, owner, rotY, x, z) {
+  function makeMonitor(parent, w, h, owner, rotY, x, z, imac) {
     const g = new T.Group(); g.position.set(x, DESK_Y, z); g.rotation.y = rotY; parent.add(g);
-    box(g, 0.2, 0.55, 0.2, 0, 0.28, -0.1, '#2b2f3c'); box(g, 0.9, 0.08, 0.6, 0, 0.04, -0.1, '#2b2f3c');
-    const cy = 0.55 + h / 2;
-    const frame = box(g, w + 0.18, h + 0.18, 0.14, 0, cy, 0, '#1b1e29');
+    let cy, frame, sz = 0.075;
+    if (imac) {
+      /* gaya iMac: bodi aluminium tipis perak, bezel putih tipis, dagu (chin) perak, kaki datar + leher miring. Tanpa logo/merek. */
+      const b = 0.07, chin = 0.2, base = 0.5, H = chin + h + b, W = w + 2 * b;
+      box(g, 0.85, 0.035, 0.6, 0, 0.0175, -0.06, '#c9ccd3');                         // kaki datar
+      box(g, 0.2, base, 0.07, 0, base / 2 + 0.02, -0.1, '#d3d6dc').rotation.x = -0.06; // leher
+      frame = box(g, W, H, 0.1, 0, base + H / 2, 0, '#c4c8cf');                      // bodi belakang (aluminium)
+      box(g, W, H, 0.02, 0, base + H / 2, 0.05, '#f6f7f9', { cast: false });         // bezel depan putih
+      box(g, W, chin, 0.024, 0, base + chin / 2, 0.052, '#dcdfe5', { cast: false }); // dagu perak
+      box(g, 0.035, 0.035, 0.03, 0, base + H - b / 2, 0.062, '#2a2d35', { cast: false }); // kamera
+      cy = base + chin + h / 2; sz = 0.063;
+    } else {
+      box(g, 0.2, 0.55, 0.2, 0, 0.28, -0.1, '#2b2f3c'); box(g, 0.9, 0.08, 0.6, 0, 0.04, -0.1, '#2b2f3c');
+      cy = 0.55 + h / 2;
+      frame = box(g, w + 0.18, h + 0.18, 0.14, 0, cy, 0, '#1b1e29');
+    }
     const cvs = document.createElement('canvas'); cvs.width = 320; cvs.height = Math.round(320 * h / w);
     const tex = new T.CanvasTexture(cvs);
     const sm = new T.MeshBasicMaterial({ map: tex });
-    const screen = new T.Mesh(new T.PlaneGeometry(w, h), sm); screen.position.set(0, cy, 0.075); g.add(screen);
+    const screen = new T.Mesh(new T.PlaneGeometry(w, h), sm); screen.position.set(0, cy, sz); g.add(screen);
     const m = { owner, canvas: cvs, ctx: cvs.getContext('2d'), tex, mat: sm, lines: [], last: 0, state: '', scroll: 0 };
     for (let i = 0; i < 14; i++) m.lines.push(genLine());
     if (owner) { frame.userData.emp = owner; screen.userData.emp = owner; pickables.push(frame, screen); }
@@ -703,9 +716,9 @@
      near = slot di sebelah sekat kaca (mug dipindah ke sisi kaca, aksesoris di sisi luar). Tanpa papan nama agar 3 PC muat lega. */
   function pcSet(g, e, lc, dir, near) {
     const owner = e.id || null, dual = (e.monitors || 1) >= 2;
-    if (dual) {                                                  // Paul: 2 monitor miring sedikit ke dalam
-      makeMonitor(g, 1.9, 1.15, owner, 0.32, lc - 1.05, 0.1);
-      makeMonitor(g, 1.9, 1.15, owner, -0.32, lc + 1.05, 0.1);
+    if (dual) {                                                  // Paul: 2 iMac miring sedikit ke dalam
+      makeMonitor(g, 1.8, 1.12, owner, 0.32, lc - 1.05, 0.1, true);       // 2 × iMac
+      makeMonitor(g, 1.8, 1.12, owner, -0.32, lc + 1.05, 0.1, true);
     } else makeMonitor(g, 2.2, 1.3, owner, 0, lc, 0.1);
     box(g, 1.7, 0.07, 0.55, lc, DESK_Y + 0.035, 0.92, '#f4f4f8');             // keyboard
     box(g, 0.3, 0.06, 0.45, lc + dir * 1.3, DESK_Y + 0.03, 0.9, '#f4f4f8');   // mouse
@@ -1069,6 +1082,7 @@
     while (fs > 26 && x.measureText(label).width + 170 > w - 16) { fs -= 2; x.font = '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui'; }   // teks panjang → kecilkan agar muat
     const tw = x.measureText(label).width, ph = 88, pw = 100 + tw + 70, px = (w - pw) / 2, py = (h - ph) / 2;
     x.fillStyle = alert ? 'rgba(255,243,205,.5)' : 'rgba(255,255,255,.5)'; rr(x, px, py, pw, ph, ph / 2); x.fill();   // latar 50% transparan (tanpa bayangan agar tidak tembus)
+    if (alert) { x.save(); x.shadowColor = 'rgba(255,110,40,.95)'; x.shadowBlur = 26; x.lineWidth = 6; x.strokeStyle = 'rgba(232,89,12,.9)'; rr(x, px, py, pw, ph, ph / 2); x.stroke(); x.restore(); }   // soft glow oranye (hanya di garis tepi → latar tetap 50% transparan)
     x.lineWidth = sel ? 7 : 4; x.strokeStyle = alert ? '#e8590c' : e.color; rr(x, px, py, pw, ph, ph / 2); x.stroke();
     x.fillStyle = e.color; x.beginPath(); x.arc(px + 46, h / 2, 34, 0, 7); x.fill();
     drawIcon(x, icon, px + 46, h / 2, 24, '#1d2433');
@@ -1610,6 +1624,7 @@
     const aiming = inStroke, social = kind === 'slot' && (c.loc.type === 'coffee' || c.loc.type === 'sofa' || c.loc.type === 'water' || c.loc.type === 'gaming');
     setMood(c, c.greet > 0.5 ? 'grin' : (sleeping || c.busy || c.replying || aiming ? 'focus' : (cheering || social ? 'grin' : 'smile')));
     drawTag(c);
+    c.tag.material.opacity = c.alert ? 0.675 + 0.325 * Math.cos(t * Math.PI * 2 / 2.0) : 1;   // blink pelan (periode 2 dtk, opacity 1 ↔ 0.35); berhenti bila tak ada peringatan
     c.tag.visible = true;
 
     c.ring.visible = selectedId === c.id;
@@ -1824,6 +1839,7 @@
   };
   /* ganti teks label nama di atas kepala (null = kembali ke nama). Dipakai Mili: "⚠️ Ada yg jatuh tempo" */
   S.setAlert = function (id, text) { const c = chars[id]; if (c) c.alert = text || ''; };
+  S.isMeeting = function (id) { const c = chars[id]; return !!(c && c.meet); };
   S.select = function (id) { selectedId = id; };
   S.deselect = function () { followId = null; S.select(null); };
   S.faceDataURL = function (id, mood) { const e = KO.byId(id); return faceCanvas(e, mood || 'smile').toDataURL(); };
