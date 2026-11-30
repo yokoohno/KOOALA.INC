@@ -140,16 +140,16 @@
     o = o || {};
     const web = emp.id === 'bhola' ? (webForBhola() ? 'AKSES WEB AKTIF: kamu bisa mencari di domain resmi prudentialsyariah.co.id (hasil disaring ke sumber resmi). Selalu tampilkan sumber; bila tidak ada sumber resmi, katakan terus terang.' : 'AKSES WEB TIDAK AKTIF saat ini (butuh preset "Gemini via Cloudflare Worker"): jawab hanya dari pustaka internal "Data Tim", dan katakan bila informasi tidak ada.') : null;
     const bh = emp.id === 'bhola';                                         // Bhola: prompt ringkas (tanpa blok visual/maskot/roster panjang), baik chat maupun task
-    const ctx = KO.data ? KO.data.contextFor(emp.id, { query: o.query || '', budget: o.lite ? 4000 : 10000, rows: o.lite ? 30 : 80 }) : null;
+    const ctx = KO.data ? KO.data.contextFor(emp.id, { query: o.query || '', prev: o.prev || '', budget: o.lite ? 4000 : 10000, rows: o.lite ? 30 : 80 }) : null;
     return [bh ? KO.PROMPT_BHOLA : o.lite ? KO.PROMPT_LITE : KO.DOCS.base,
       bh ? null : (o.lite ? 'TIM: ' + rosterShort() : KO.rosterText()), bh ? null : KO.DOCS.roles[emp.id], bh ? null : KO.DOCS.persona[emp.id], web, ctx,
       emp.id === 'mili' ? teamStatus() : null, emp.id === 'mili' && KO.reminders ? KO.reminders.contextFor('mili') : null, timeContext()].filter(Boolean).join('\n\n');
   }
-  function chatSystem(emp, group, query) {
+  function chatSystem(emp, group, query, prev) {
     const extra = group
       ? 'Ini GROUP CHAT tim (' + KO.TEAM.map((e) => e.name).join(', ') + ', dan Bos). Kamu membalas HANYA sebagai ' + emp.name + '. Jangan mengulang jawaban rekan lain; tambahkan sudut pandang perananmu.'
       : 'Ini chat pribadi antara Bos dan ' + emp.name + '.';
-    return systemFor(emp, { lite: true, query }) + '\n\n' + extra +
+    return systemFor(emp, { lite: true, query, prev }) + '\n\n' + extra +
       '\nBalas singkat (1–4 kalimat), teks biasa tanpa markdown berat, ikuti bahasa Bos (Indonesia kasual atau Inggris). Jangan awali dengan namamu sendiri. Jika Bos butuh hasil panjang (ide/naskah/produksi/QC), sarankan memakai tab Task.';
   }
 
@@ -158,7 +158,8 @@
     const msgs = trimContents(history.filter((m) => m.from === 'boss' || m.from === emp.id)
       .map((m) => ({ role: m.from === 'boss' ? 'user' : 'assistant', content: m.text })), CAP.keep, CAP.msg);       // maks 6 pesan terakhir, ≤1200 karakter per pesan
     const last = [...history].reverse().find((m) => m.from === 'boss');
-    return { emp: emp.id, kind: 'chat', system: chatSystem(emp, false, last ? last.text : ''), messages: normalize(msgs), maxTokens: 900, sim: () => simChat(emp, last ? last.text : '') };
+    const prev = history.filter((m) => m.from === 'boss').slice(-3, -1).map((m) => m.text).join(' ');       // 2 pesan Bos sebelumnya: pelengkap pertanyaan lanjutan ("kalau wanita?")
+    return { emp: emp.id, kind: 'chat', system: chatSystem(emp, false, last ? last.text : '', prev), messages: normalize(msgs), maxTokens: 900, sim: () => simChat(emp, last ? last.text : '') };
   }
   function groupRequest(emp, history) {
     const recent = history.filter((m) => m.from !== 'sys').slice(-CAP.keep);
@@ -484,7 +485,7 @@
     const body = {
       input, chatInput: input, message: input,                          // nama field umum di webhook n8n / Responses API
       instructions: req.system || '',                                    // aturan peran + TRAINING.md (agent n8n boleh mengabaikan)
-      history: msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })),
+      history: msgs.slice(0, -1).slice(-6).map((m) => ({ role: m.role, content: clip(m.content, 600) })),   // hemat token: 6 pesan terakhir, tiap pesan maks 600 karakter
       sessionId: n8nSession(req.kind || 'chat', req.emp), stream: false,
       metadata: { source: 'kooala-virtual-office', agent: req.emp || 'lennon', kind: req.kind || 'chat' }
     };

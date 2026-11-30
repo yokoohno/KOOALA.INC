@@ -216,6 +216,21 @@
     });
   }
 
+  /* teks balasan: tautan/sumber (URL, "(https://…)", blok "Sumber …:") → miring, kecil, abu-abu, bisa diketuk */
+  function srcText(text) {
+    text = String(text == null ? '' : text);
+    const cut = text.search(/\n[ \t#*_]*Sumber\b[^\n]*(?::|\n)/i);
+    const main = cut > 0 ? text.slice(0, cut) : text, tail = cut > 0 ? text.slice(cut) : '';
+    const link = (str) => str.split(/(\(?\s*https?:\/\/[^\s)<>]+\s*\)?)/g).map((p, i) => {
+      if (i % 2 === 0) return p;
+      const m = /(https?:\/\/[^\s)<>]+)/.exec(p), url = m[1].replace(/[.,;]+$/, '');
+      return h('em', { class: 'src' }, p.slice(0, m.index), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }), p.slice(m.index + m[1].length));
+    });
+    const out = link(main);
+    if (tail) out.push(h('span', { class: 'src-block' }, ...link(tail)));
+    return out;
+  }
+
   function withMentions(text) {
     const parts = String(text).split(/(@(?:mili|lennon|ringo|paul|george|bhola|adit|yokoono|all)\b)/gi);
     return parts.map((p) => (/^@(mili|lennon|ringo|paul|george|bhola|adit|yokoono|all)$/i.test(p) ? h('span', { class: 'mention', text: p }) : p));
@@ -228,7 +243,7 @@
       else if (m.from === 'sys') b.append(h('div', { class: 'msg sys' }, h('div', { class: 'bub' }, m.text)));
       else {
         const e = KO.byId(m.from); if (!e) return;
-        const col = h('div', { class: 'col' }, h('small', { class: 'who' }, e.name, m.simulated ? h('em', { text: ' · simulasi' }) : null), h('div', { class: 'bub' }, m.text));
+        const col = h('div', { class: 'col' }, h('small', { class: 'who' }, e.name, m.simulated ? h('em', { text: ' · simulasi' }) : null), h('div', { class: 'bub' }, ...srcText(m.text)));
         if (m.action) {                                   // konfirmasi aksi nyata → tombol buka Task
           col.append(h('div', { class: 'acts qa' }, h('button', { class: 'mini', onclick: () => U.openEmp(m.action.emp, 'task'), text: '📝 Buka di Task ' + (KO.byId(m.action.emp) || {}).name })));
         } else if (String(m.text).length >= 60 && m.from !== 'sys') {     // jawaban panjang → aksi cepat
@@ -375,7 +390,7 @@
       swatches.length ? h('div', { class: 'sw' }, swatches.map((c) => h('i', { style: 'background:' + c, title: c }))) : null,
       (w.images && w.images.length) ? panelGallery(w) : null,
       (w.emp === 'paul' && w.kind === 'video' && !w.simulated && !w.seed) ? videoGallery(w) : null,
-      h('pre', { class: 'work-body', text: w.body }));
+      h('pre', { class: 'work-body' }, ...srcText(w.body)));
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'mini', onclick: () => { ui.expanded[w.id] = !ui.expanded[w.id]; renderBody(); }, text: open ? '▲ Tutup' : '▼ Buka' }),
       h('button', { class: 'mini', onclick: () => copyText(w.title + '\n\n' + w.body), text: '⧉ Salin' }));
@@ -618,7 +633,7 @@
   U.openData = function (tab) {
     const root = $('#modalRoot'); root.replaceChildren();
     const D = KO.data, R = KO.reminders;
-    let cur = tab || 'bhola', draft = D.clients().map((r) => Object.assign({}, r)), filter = 'all';
+    let cur = tab || 'bhola', draft = D.clientsRaw(), filter = 'all';
     const body = h('div', { class: 'dt-body' });
     const tabs = h('div', { class: 'tabs' });
     const TABS = [['bhola', '📚 Bhola'], ['adit', '👤 Adit'], ['rem', '🔔 Reminder']];
@@ -723,11 +738,11 @@
         if (!shown) tbody.append(h('tr', null, h('td', { colspan: 6, class: 'hint', text: draft.length ? 'Tidak ada baris yang cocok dengan filter.' : 'Belum ada data. Unggah file, impor Google Sheets, atau tempel CSV di bawah.' })));
         summary(); csvTa.value = D.toCsv(draft);
       };
-      const take = (res, label) => {
-        draft = res.rows; renderRows();
+      const take = (res, label, merge) => {
+        res.rows.forEach((r) => { r._f = r._f || label; });
+        draft = merge ? draft.filter((r) => r._f !== label).concat(res.rows) : res.rows; renderRows(); drawFiles();
         say(st, !res.bad, label + ': ' + res.rows.length + ' baris dibaca' + (res.noHeader ? ' (tanpa header → urutan kolom dianggap nama, no_polis, jatuh_tempo, produk, premi)' : '') + (res.bad ? '; ' + res.bad + ' tanggal tak terbaca — perbaiki di tabel (format YYYY-MM-DD). Perhatian: a/b/c dianggap hari/bulan/tahun.' : '') + ' Tap Simpan untuk memakai.');
       };
-      const up = fileInput('.csv,.txt,.tsv,.xlsx,.xls', async (f) => { say(st, true, 'Membaca ' + f.name + '…'); try { take(await D.importClientsFile(f), f.name); D._name = f.name; } catch (e) { say(st, false, e.message); } });
       const filt = h('select', null, [['all', 'Semua'], ['late', 'Sudah lewat'], ['2', '≤ 2 hari'], ['7', '≤ 7 hari'], ['30', '≤ 30 hari'], ['bad', 'Tanggal bermasalah']].map(([v, t]) => h('option', { value: v, text: t })));
       filt.addEventListener('change', () => { filter = filt.value; renderRows(); });
       const sid = h('input', { type: 'text', placeholder: 'Link / ID Google Sheets', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }), rng = h('input', { type: 'text', placeholder: 'Rentang (mis. Nasabah!A1:E500)', value: 'A1:E2000', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
@@ -735,24 +750,83 @@
         const m = /\/d\/([A-Za-z0-9_-]{20,})/.exec(sid.value) || /^([A-Za-z0-9_-]{20,})$/.exec(sid.value.trim());
         if (!m) { say(st, false, 'Tempel link Google Sheets atau ID-nya.'); return; }
         say(st, true, 'Membaca Google Sheets lewat Worker…');
-        try { take(await R.importSheet(m[1], rng.value.trim() || 'A1:E2000'), 'Google Sheets'); } catch (e) { say(st, false, e.message + ' — pastikan Sheet sudah di-share (Viewer) ke email service account dan Worker punya GOOGLE_SERVICE_ACCOUNT.'); }
+        try { take(await R.importSheet(m[1], rng.value.trim() || 'A1:E2000'), 'Google Sheets', true); } catch (e) { say(st, false, e.message + ' — pastikan Sheet sudah di-share (Viewer) ke email service account dan Worker punya GOOGLE_SERVICE_ACCOUNT.'); }
       } });
+      /* --- daftar file/folder (sama seperti Bhola): tiap file = kumpulan barisnya; centang → hapus terpilih --- */
+      const fsel = new Set(), fopen = new Set(), flist = h('div', { class: 'lib-list' }); let farm = 0;
+      const groups = () => { const m = new Map(); draft.forEach((r) => { const k = r._f || '(input manual)'; m.set(k, (m.get(k) || 0) + 1); }); return m; };
+      const baseOf = (n) => n.slice(n.lastIndexOf('/') + 1), dirOf = (n) => n.lastIndexOf('/') > 0 ? n.slice(0, n.lastIndexOf('/')) : '';
+      const fDel = h('button', { class: 'primary ghost danger', type: 'button' }), fAll = h('button', { class: 'primary ghost', type: 'button' }), fCnt = h('small', { class: 'hint' });
+      function drawFiles() {
+        if (farm) { clearTimeout(farm); farm = 0; }
+        const g = groups(); [...fsel].forEach((k) => { if (!g.has(k)) fsel.delete(k); });
+        fCnt.textContent = g.size + ' file · ' + draft.length.toLocaleString('id-ID') + ' baris nasabah (maks ' + D.LIM.rows.toLocaleString('id-ID') + ')';
+        fDel.textContent = '🗑 Hapus terpilih' + (fsel.size ? ' (' + fsel.size + ')' : ''); fDel.disabled = !fsel.size;
+        fAll.textContent = fsel.size && fsel.size === g.size ? 'Batal pilih' : 'Pilih semua';
+        if (!g.size) { flist.replaceChildren(h('p', { class: 'hint', text: 'Belum ada file. Unggah file atau folder di atas.' })); return; }
+        const row = (k, nested) => {
+          const cb = h('input', { type: 'checkbox', 'aria-label': 'Pilih ' + baseOf(k) }); cb.checked = fsel.has(k);
+          cb.addEventListener('change', () => { cb.checked ? fsel.add(k) : fsel.delete(k); drawFiles(); });
+          const isOpen = fopen.has(k);
+          const r = h('div', { class: 'lib-row' + (nested ? ' nested' : '') }, h('label', { class: 'lib-chk' }, cb),
+            h('div', { class: 'lib-name', onclick: () => { isOpen ? fopen.delete(k) : fopen.add(k); drawFiles(); } }, h('b', { text: '📄 ' + baseOf(k) }), h('small', { text: g.get(k) + ' baris' + (isOpen ? ' · tap untuk tutup' : ' · tap untuk lihat isi') })));
+          if (!isOpen) return r;
+          const sample = draft.filter((x) => (x._f || '(input manual)') === k).slice(0, 5);
+          return h('div', null, r, h('pre', { class: 'lib-pre', text: sample.map((x) => [x.nama, x.no_polis, x.jatuh_tempo, x.produk, x.premi].join(' | ')).join('\n') + (g.get(k) > 5 ? '\n… (' + (g.get(k) - 5) + ' baris lagi)' : '') }));
+        };
+        const by = {}; [...g.keys()].forEach((k) => { (by[dirOf(k)] = by[dirOf(k)] || []).push(k); });
+        const nodes = [];
+        Object.keys(by).sort((x, y) => (x === '') - (y === '') || x.localeCompare(y)).forEach((fo) => {
+          if (fo === '') { by[fo].forEach((k) => nodes.push(row(k, false))); return; }
+          const kids = by[fo], all = kids.every((k) => fsel.has(k)), cb = h('input', { type: 'checkbox', 'aria-label': 'Pilih folder ' + fo }); cb.checked = all;
+          cb.addEventListener('change', () => { kids.forEach((k) => cb.checked ? fsel.add(k) : fsel.delete(k)); drawFiles(); });
+          nodes.push(h('div', { class: 'lib-row folder' }, h('label', { class: 'lib-chk' }, cb), h('div', { class: 'lib-name' }, h('b', { text: '📁 ' + fo }), h('small', { text: kids.length + ' file · ' + kids.reduce((n, k) => n + g.get(k), 0) + ' baris' }))));
+          kids.forEach((k) => nodes.push(row(k, true)));
+        });
+        flist.replaceChildren(...nodes);
+      }
+      const saveNow = () => { const ok = D.setClients(draft, D._name || 'manual'); draft = D.clientsRaw(); renderRows(); drawFiles(); return ok; };
+      fDel.addEventListener('click', () => {
+        if (!fsel.size) return; const n = fsel.size;
+        if (!farm) { farm = setTimeout(() => { farm = 0; drawFiles(); }, 6000); fDel.textContent = '⚠ Yakin hapus ' + n + ' file? Tap lagi'; say(st, false, 'Tap "Hapus" sekali lagi dalam 6 detik untuk menghapus ' + n + ' file beserta barisnya. Tidak bisa dibatalkan.'); return; }
+        clearTimeout(farm); farm = 0; draft = draft.filter((r) => !fsel.has(r._f || '(input manual)')); fsel.clear(); fopen.clear();
+        say(st, saveNow(), n + ' file dihapus.');
+      });
+      fAll.addEventListener('click', () => { const g = groups(); if (fsel.size && fsel.size === g.size) fsel.clear(); else g.forEach((v, k) => fsel.add(k)); drawFiles(); });
+      const addFiles = async (list) => {
+        const arr = Array.from(list || []); if (!arr.length) return; let ok = 0, rowsN = 0, bad = 0; const skip = [];
+        for (const f of arr) {
+          const nm = f.webkitRelativePath || f.name;
+          if (!/\.(csv|txt|tsv|xlsx|xls)$/i.test(nm)) { skip.push(nm); continue; }
+          say(st, true, 'Membaca ' + nm + '… (' + (ok + skip.length + 1) + '/' + arr.length + ')');
+          try { const res = await D.importClientsFile(f); res.rows.forEach((r) => { r._f = nm; }); draft = draft.filter((r) => r._f !== nm).concat(res.rows); ok++; rowsN += res.rows.length; bad += res.bad || 0; }
+          catch (e) { skip.push(nm + ' (' + e.message + ')'); }
+        }
+        if (draft.length > D.LIM.rows) skip.push('baris melebihi batas ' + D.LIM.rows + ' — kelebihannya dipotong');
+        if (ok) saveNow(); else drawFiles();
+        say(st, !skip.length && !bad, ok + ' file (' + rowsN + ' baris) ditambahkan dan tersimpan.' + (bad ? ' ' + bad + ' tanggal tak terbaca — perbaiki di tabel (YYYY-MM-DD).' : '') + (skip.length ? ' Dilewati: ' + skip.join('; ') : '') + (KO.store.settings.remindSource === 'server' ? ' Buka tab Reminder → Sinkron ke server.' : ''));
+      };
+      const mkIn = (folder) => { const i = h('input', { type: 'file', multiple: true, accept: folder ? '' : '.csv,.txt,.tsv,.xlsx,.xls' }); if (folder) { i.setAttribute('webkitdirectory', ''); i.setAttribute('directory', ''); } i.style.display = 'none'; i.addEventListener('change', async () => { const l = Array.from(i.files || []); i.value = ''; await addFiles(l); }); return i; };
+      const fIn = mkIn(false), dIn = mkIn(true);
+      drawFiles();
       renderRows();
       return h('div', { class: 'dt-pane' },
         h('p', { class: 'hint', text: 'Format 5 kolom: nama, no_polis, jatuh_tempo (YYYY-MM-DD), produk, premi (mis. Rp 450.000 / bulan). File lama berkolom polis/jenis_reminder/catatan tetap terbaca (polis → no_polis; dua kolom lainnya diabaikan). Tanggal diproses dengan zona Asia/Jakarta (disarankan YYYY-MM-DD). Adit memakai tabel ini untuk memfilter jatuh tempo & menulis draf pesan; Mili mengingatkan H-2.' }),
-        h('label', { class: 'f' }, h('span', { text: 'Unggah CSV / TXT / XLS / XLSX' }), up),
+        h('div', { class: 'row wrap' }, h('button', { class: 'primary', type: 'button', text: '📄 Unggah file', onclick: () => fIn.click() }), h('button', { class: 'primary ghost', type: 'button', text: '📁 Unggah folder', onclick: () => dIn.click() }), fIn, dIn),
+        h('div', { class: 'row wrap' }, fAll, fDel), flist, fCnt,
+        h('details', { class: 'lib-manual' }, h('summary', { text: '✎ Edit tabel · Google Sheets · tempel CSV' }),
         h('div', { class: 'f' }, h('span', { text: 'Google Sheets (aman, tanpa dipublikasikan — Sheet di-share ke service account)' }), sid, rng, h('div', { class: 'row' }, sheetBtn)),
         h('label', { class: 'f' }, h('span', { text: 'Filter pratinjau' }), filt), sum,
         h('div', { class: 'dt-wrap' }, h('table', { class: 'dt' }, h('thead', null, h('tr', null, ['Nama', 'No. Polis', 'Jatuh Tempo', 'Produk', 'Premi', ''].map((t) => h('th', { text: t })))), tbody)),
         h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: '+ Baris', onclick: () => { draft.push({ nama: '', no_polis: '', jatuh_tempo: '', produk: '', premi: '' }); filter = 'all'; filt.value = 'all'; renderRows(); } }),
-          h('button', { class: 'primary ghost', type: 'button', text: '📋 Contoh', onclick: () => { take({ rows: D.sample(), bad: 0, noHeader: false }, 'Contoh data dummy'); filter = 'all'; filt.value = 'all'; renderRows(); } }),
+          h('button', { class: 'primary ghost', type: 'button', text: '📋 Contoh', onclick: () => { take({ rows: D.sample(), bad: 0, noHeader: false }, 'Contoh data dummy', true); filter = 'all'; filt.value = 'all'; renderRows(); } }),
           h('button', { class: 'primary ghost', type: 'button', text: '⬇ CSV', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([D.toCsv(draft)], { type: 'text/csv' })), download: 'data-nasabah.csv' }); document.body.append(a); a.click(); a.remove(); } })),
-        h('label', { class: 'f' }, h('span', { text: 'Atau tempel / edit sebagai CSV' }), csvTa, h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: 'Terapkan teks ke tabel', onclick: () => take(D.rowsFromCsv(csvTa.value), 'CSV') }))),
+        h('label', { class: 'f' }, h('span', { text: 'Atau tempel / edit sebagai CSV' }), csvTa, h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: 'Terapkan teks ke tabel', onclick: () => take(D.rowsFromCsv(csvTa.value), 'CSV') })))),
         h('div', { class: 'row' }, h('button', { class: 'primary', type: 'button', text: 'Simpan data nasabah', onclick: () => {
-          const ok = D.setClients(draft, D._name || 'manual'); draft = D.clients().map((r) => Object.assign({}, r)); renderRows();
+          const ok = D.setClients(draft, D._name || 'manual'); draft = D.clientsRaw(); renderRows(); drawFiles();
           const bad = draft.filter((r) => D.daysLeft(r) == null).length;
           say(st, ok && !bad, ok ? 'Tersimpan: ' + draft.length + ' baris.' + (bad ? ' ' + bad + ' baris bertanggal tidak valid tidak akan masuk reminder.' : '') + (KO.store.settings.remindSource === 'server' ? ' Buka tab Reminder → Sinkron ke server agar Cron memakai data terbaru.' : '') : 'Gagal menyimpan (penyimpanan perangkat penuh?).');
-        } }), h('button', { class: 'primary ghost', type: 'button', text: 'Kosongkan', onclick: () => { draft = []; D.setClients([], ''); renderRows(); say(st, true, 'Data nasabah dikosongkan di perangkat ini.'); } })), st,
+        } }), h('button', { class: 'primary ghost', type: 'button', text: 'Kosongkan', onclick: () => { draft = []; D.setClients([], ''); renderRows(); drawFiles(); say(st, true, 'Data nasabah dikosongkan di perangkat ini.'); } })), st,
         h('p', { class: 'hint', text: '🔒 Data nasabah disimpan di perangkat ini. Saat Adit/Mili dipakai, sebagian baris ikut terkirim ke Gemini lewat Worker. Gemini tier gratis dapat dipakai Google untuk perbaikan produk — untuk data nasabah asli pakai akun berbilling (tier berbayar) atau samarkan nama/no. polis.' }));
     }
 

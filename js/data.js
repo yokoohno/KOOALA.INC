@@ -4,7 +4,7 @@
   'use strict';
   const KO = (window.KO = window.KO || {});
   const K = 'kooala.office.data.v2';
-  const LIM = { bholaStore: 400000, bholaPrompt: 30000, rows: 2000, promptRows: 80 };
+  const LIM = { bholaStore: 400000, bholaPrompt: 30000, rows: 5000, promptRows: 80 };
   const TZ = 'Asia/Jakarta';
   /* 5 field utama nasabah: nama · no_polis · jatuh_tempo (YYYY-MM-DD, Asia/Jakarta) · produk · premi (nominal + mata uang/frekuensi bila perlu) */
   const FIELDS = ['nama', 'no_polis', 'jatuh_tempo', 'produk', 'premi'];
@@ -253,9 +253,11 @@
       const ok = persist(); KO.bus && KO.bus.emit('data', 'bhola'); return ok;
     },
     clients() { return Array.isArray(data.clients) ? data.clients.map(migrate) : []; },
+    /* baris + penanda file asal (_f) untuk daftar file di Data Tim → Adit; data lama tanpa penanda dikelompokkan ke nama file terakhir */
+    clientsRaw() { return Array.isArray(data.clients) ? data.clients.map((r) => Object.assign(migrate(r), { _f: r._f || data.clientsName || '(data lama)' })) : []; },
     clientsMeta() { return { name: data.clientsName || '', t: data.clientsT || 0, syncedT: data.syncedT || 0 }; },
     setClients(rows, name) {
-      data.clients = (rows || []).slice(0, LIM.rows).map((r) => { const o = migrate(r); if (parseDate(o.jatuh_tempo)) o.jatuh_tempo = parseDate(o.jatuh_tempo); return o; });
+      data.clients = (rows || []).slice(0, LIM.rows).map((r) => { const o = migrate(r); if (parseDate(o.jatuh_tempo)) o.jatuh_tempo = parseDate(o.jatuh_tempo); o._f = r._f || name || '(input manual)'; return o; });
       if (name != null) data.clientsName = name; data.clientsT = Date.now();
       if (!data.clients.length) { delete data.clients; delete data.clientsName; }
       const ok = persist(); KO.bus && KO.bus.emit('data', 'clients'); return ok;
