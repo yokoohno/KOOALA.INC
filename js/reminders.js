@@ -8,6 +8,8 @@
   const K = 'kooala.office.reminders.v1';
   const REMIND_DAYS = 2, OVERDUE_DAYS = 30;
   const ALERT_TEXT = '⚠️ Ada yg jatuh tempo';
+  /* teks badge di kepala Mili: jumlah dinamis. 0 → null (badge nama normal + blink berhenti) */
+  const alertText = (n) => (n > 0 ? '⚠️ Ada ' + n + ' orang yang jatuh tempo' : null);
 
   let st = (() => { try { const o = JSON.parse(localStorage.getItem(K) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } })();
   if (!st.acks) st.acks = {};
@@ -41,7 +43,7 @@
     }
     if (!items) { items = compute(KO.data.clients(), today, st.acks); source = 'lokal'; }
     cur = items;
-    if (KO.scene && KO.scene.setAlert) KO.scene.setAlert('mili', cur.length ? ALERT_TEXT : null);
+    if (KO.scene && KO.scene.setAlert) KO.scene.setAlert('mili', alertText(cur.length));
     announce(today);
     KO.bus.emit('reminders', cur);
     return cur;
@@ -52,7 +54,7 @@
     if (st.ann.day !== today) st.ann = { day: today, keys: [] };
     const fresh = cur.filter((x) => st.ann.keys.indexOf(x.key) < 0); if (!fresh.length) return;
     st.ann.keys = st.ann.keys.concat(fresh.map((x) => x.key)); save();
-    const text = ALERT_TEXT + ' — ' + cur.length + ' nasabah perlu diingat (pengingat H-' + REMIND_DAYS + '):\n' + cur.map(itemLine).join('\n') +
+    const text = alertText(cur.length) + ' — ' + cur.length + ' nasabah perlu diingat (pengingat H-' + REMIND_DAYS + '):\n' + cur.map(itemLine).join('\n') +
       '\n\nBalas "OK" atau "Terima kasih info nya" kalau sudah kamu catat/tindak lanjuti, nanti tanda ⚠️ di atas kepalaku kuhilangkan.';
     KO.store.addMsg('mili', 'mili', text, { kind: 'reminder' });
   }
@@ -83,7 +85,7 @@
   function contextFor(id) {
     if (id !== 'mili') return '';
     if (!cur.length) return 'REMINDER JATUH TEMPO: tidak ada reminder aktif yang belum dikonfirmasi saat ini.';
-    return 'REMINDER JATUH TEMPO AKTIF yang BELUM dikonfirmasi Bos (Mili mengingatkan H-' + REMIND_DAYS + '; bubble Mili menampilkan "' + ALERT_TEXT + '"). Jika Bos bertanya, sebutkan daftar ini apa adanya; jangan mengarang. Bos mengonfirmasi dengan membalas "OK"/"Terima kasih info nya":\n' + cur.map(itemLine).join('\n');
+    return 'REMINDER JATUH TEMPO AKTIF yang BELUM dikonfirmasi Bos (Mili mengingatkan H-' + REMIND_DAYS + '; bubble Mili menampilkan "' + alertText(cur.length) + '"). Jika Bos bertanya, sebutkan daftar ini apa adanya; jangan mengarang. Bos mengonfirmasi dengan membalas "OK"/"Terima kasih info nya":\n' + cur.map(itemLine).join('\n');
   }
 
   /* ---------- server: sinkronisasi data nasabah ke D1 (agar Cron bisa mengingatkan saat aplikasi tertutup) ---------- */
@@ -146,7 +148,7 @@
   }
 
   KO.reminders = {
-    ALERT_TEXT, REMIND_DAYS, compute, isAck, refresh, ackAll, tryAck, contextFor, start,
+    ALERT_TEXT, alertText, REMIND_DAYS, compute, isAck, refresh, ackAll, tryAck, contextFor, start,
     syncToServer, pullFromServer, importSheet, pushSupport, pushState, enablePush, disablePush,
     items: () => cur.slice(), source: () => source, lastError: () => lastErr, serverOn
   };
