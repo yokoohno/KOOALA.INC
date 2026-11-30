@@ -223,6 +223,31 @@
     ];
   }
 
+  /* ---------- pemilihan baris nasabah untuk Adit: nama (parsial) + produk (sama persis); lanjutan singkat memakai pesan sebelumnya ---------- */
+  const CSTOP = new Set('atas nama namanya tolong cari carikan tampilkan tunjukkan lihat cek kasih berikan produk polis nasabah klien jatuh tempo tanggal premi yang dan dengan untuk bos berapa siapa kapan apa ada adalah dari milik punya semua data hari ini minggu bulan nya dong ya aja saja sudah belum mau minta coba lagi juga atau di ke itu mana kah sisa nomor no'.split(' '));
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function pickClients(rows, query, prev) {
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const prods = [...new Set(rows.map((r) => norm(r.produk)).filter(Boolean))].sort((a, b) => b.length - a.length);
+    const parse = (text) => {
+      let t = ' ' + norm(text) + ' '; const pm = [];
+      prods.forEach((pr) => { const re = new RegExp(' ' + esc(pr) + ' '); if (re.test(t)) { pm.push(pr); t = t.replace(re, ' '); } });   // terpanjang dulu: "prulink gen" tidak dihitung "prulink"
+      const cue = /\b(?:atas nama|a n|an|nama(?:nya)?)\s+([a-z0-9 ]+)$/.exec(t.trim());
+      const words = (cue ? cue[1] : t).split(' ').filter((w) => w.length >= 3 && !CSTOP.has(w));
+      return { pm, words, cue: !!cue, n: norm(text).split(' ').filter(Boolean).length, text: t };
+    };
+    const hasName = (w) => rows.some((r) => norm(r.nama).includes(w));
+    let q = parse(query), words = q.cue ? q.words : q.words.filter(hasName);
+    let usedPrev = false;
+    const short = q.n <= 3 || /\bnya\b/.test(norm(query));
+    if (!words.length && !q.cue && short && prev) {                               // lanjutan singkat: ambil nama dari pesan Bos sebelumnya
+      const pv = parse(prev), pw = (pv.cue ? pv.words : pv.words.filter(hasName)); if (pw.length) { words = pw; usedPrev = true; }
+    }
+    if (!q.pm.length && !words.length) return null;                               // tidak ada kriteria → perilaku umum (terdekat dulu)
+    const hit = rows.filter((r) => (!q.pm.length || q.pm.includes(norm(r.produk))) && words.every((w) => norm(r.nama).includes(w)));
+    return { rows: hit, products: q.pm, words, usedPrev };
+  }
+
   /* ---------- penyimpanan ---------- */
   const D = {
     LIM, FIELDS, LABELS, cleanPremi, migrate, sample, todayISO, dayNum, isoFromDay, longDate, parseDate, parseCsv, toCsv, rowsFromMatrix, rowsFromCsv, rkey, daysLeft, validRow,
@@ -289,11 +314,14 @@
       if (id === 'adit') {
         const rows = D.clients(), today = todayISO();
         if (!rows.length) return 'DATA KLIEN: belum ada data nasabah di "Data Tim" (hari ini ' + longDate(today) + ' WIB). Bila diminta jadwal/reminder klien, katakan datanya belum diunggah; jangan mengarang nama, nomor polis, atau tanggal.';
-        const sorted = rows.map((r) => ({ r, d: daysLeft(r) })).sort((a, b) => (a.d == null) - (b.d == null) || a.d - b.d);
+        const pk = pickClients(rows, opts.query || '', opts.prev || '');
+        const base = pk ? pk.rows : rows;
+        const sorted = base.map((r) => ({ r, d: daysLeft(r) })).sort((a, b) => (a.d == null) - (b.d == null) || a.d - b.d);
         const shown = sorted.slice(0, Math.min(opts.rows || LIM.promptRows, LIM.promptRows));
+        const crit = pk ? 'FILTER PENCARIAN YANG SUDAH DITERAPKAN: ' + [pk.words.length ? 'nama mengandung "' + pk.words.join(' ') + '"' + (pk.usedPrev ? ' (diambil dari pesan Bos sebelumnya — pertanyaan lanjutan)' : '') : null, pk.products.length ? 'produk = ' + pk.products.map((x) => x.toUpperCase()).join(' / ') + ' (sama persis)' : null].filter(Boolean).join(' DAN ') + ' → ' + pk.rows.length + ' baris cocok dari ' + rows.length + '. ' + (pk.rows.length ? 'Tampilkan SEMUA baris cocok ini, sebut jumlahnya di awal.' : 'Tidak ada baris cocok: jawab "Tidak ada data ' + (pk.products.length ? pk.products.map((x) => x.toUpperCase()).join('/') + ' ' : '') + (pk.words.length ? 'atas nama ' + pk.words.join(' ') + ' ' : '') + 'di spreadsheet." dan JANGAN menampilkan nasabah lain.') + '\n' : '';
         const dueTxt = (r, d) => d != null ? 'jatuh_tempo ' + r.jatuh_tempo + ' (' + (d < 0 ? 'LEWAT ' + (-d) + ' hari' : d === 0 ? 'HARI INI' : d + ' hari lagi') + ')' : (r.jatuh_tempo ? 'jatuh_tempo tak terbaca: "' + r.jatuh_tempo + '"' : 'jatuh_tempo kosong');
         const line = ({ r, d }) => '- nama: ' + (r.nama || '(kosong)') + ' | no_polis: ' + (r.no_polis || '(kosong)') + ' | ' + dueTxt(r, d) + ' | produk: ' + (r.produk || '(kosong)') + ' | premi: ' + (r.premi || '(kosong)');
-        return 'DATA KLIEN (dari "Data Tim"; 5 field: nama, no_polis, jatuh_tempo, produk, premi; hari ini ' + longDate(today) + ' = ' + today + ' WIB, zona Asia/Jakarta; ' + rows.length + ' baris, terurut dari jatuh tempo terdekat/lewat' + (rows.length > shown.length ? ', ' + shown.length + ' pertama ditampilkan' : '') + '). Gunakan HANYA data ini untuk memfilter jatuh tempo, menyusun daftar nasabah yang perlu dihubungi, dan menulis draf pesan reminder. Kutip nama, no_polis, produk, dan premi PERSIS seperti tertulis (jangan mengubah nominal/frekuensi/mata uang); bila sebuah field "(kosong)", pakai placeholder seperti [Nominal premi] dan jangan mengarang. Jangan mengarang klien/tanggal. Semua pesan hanya DRAF yang belum dikirim:\n' + shown.map(line).join('\n');
+        return crit + 'DATA KLIEN (dari "Data Tim"; 5 field: nama, no_polis, jatuh_tempo, produk, premi; hari ini ' + longDate(today) + ' = ' + today + ' WIB, zona Asia/Jakarta; ' + rows.length + ' baris, terurut dari jatuh tempo terdekat/lewat' + (rows.length > shown.length ? ', ' + shown.length + ' pertama ditampilkan' : '') + '). Gunakan HANYA data ini untuk memfilter jatuh tempo, menyusun daftar nasabah yang perlu dihubungi, dan menulis draf pesan reminder. Kutip nama, no_polis, produk, dan premi PERSIS seperti tertulis (jangan mengubah nominal/frekuensi/mata uang); bila sebuah field "(kosong)", pakai placeholder seperti [Nominal premi] dan jangan mengarang. Jangan mengarang klien/tanggal. Semua pesan hanya DRAF yang belum dikirim:\n' + shown.map(line).join('\n');
       }
       return '';
     }
