@@ -117,9 +117,16 @@
     if (w) return { text: w.title + '\n\n' + w.body, title: w.title, from: w.emp, workId: w.id, how: 'hasil terakhir' };
     return null;
   }
-  function pickKind(target, text) {
-    if (target.id === 'paul') return /\b(video|reels?|tiktok|shot|vo\b)/i.test(text) ? 'video' : 'comic';
+  function pickKind(target, text, extra) {
+    if (target.id === 'paul') return paulMode(text, extra).kind;
     return target.kinds[0];
+  }
+  /* STRICT SINGLE-OUTPUT (Paul): satu task = satu format. Instruksi Bos (extra) menang atas teks naskah; bila keduanya muncul / tidak ada → default komik + ditandai. */
+  const RE_COMIC = /\b(komik|comic|panel|strip)\b/i, RE_VIDEO = /\b(video|reels?|klip|animasi|tiktok|shot\s*list|shot|vo)\b/i;
+  function paulMode(text, extra) {
+    const pick = (t) => { const c = RE_COMIC.test(t || ''), v = RE_VIDEO.test(t || ''); return c && !v ? 'comic' : v && !c ? 'video' : null; };
+    const k = pick(extra) || pick(text);
+    return k ? { kind: k, ambiguous: false } : { kind: 'comic', ambiguous: true };
   }
   /* buat task di tab Task agen tujuan + VERIFIKASI benar-benar tersimpan. Mengembalikan {ok, task, title, kind, error} */
   function createTask(targetId, src, o) {
@@ -127,9 +134,11 @@
     const target = KO.byId(targetId);
     if (!target) return { ok: false, error: 'Agen tujuan tidak dikenal.' };
     const from = src.from && KO.byId(src.from);
-    const kind = pickKind(target, src.text + ' ' + (o.extra || ''));
+    const kind = pickKind(target, src.text + ' ' + (o.extra || ''), o.extra);
+    const amb = target.id === 'paul' && paulMode(src.text + ' ' + (o.extra || ''), o.extra).ambiguous;
     const head = o.handoff && from ? 'HANDOFF dari ' + from.name + ' (' + from.role + ') — ' + src.title + '\n' + (NEXT_TEXT[targetId] || '') + '\n\n' : '';
-    const body = head + (o.extra ? 'Instruksi Bos: ' + o.extra + '\n\n' : '') + src.text;
+    const mark = amb ? 'CATATAN FORMAT: Bos tidak menyebut format jelas → task ini HANYA dikerjakan sebagai ' + (kind === 'video' ? 'VIDEO' : 'KOMIK') + ' (1 format saja).\n\n' : '';
+    const body = head + mark + (o.extra ? 'Instruksi Bos: ' + o.extra + '\n\n' : '') + src.text;
     const task = KO.actions.addTask(targetId, {
       text: body.slice(0, 6000), kind, attachId: src.workId || null,
       title: src.title, from: src.from || null, handoff: !!o.handoff, via: 'chat'
@@ -274,6 +283,31 @@
         return { ok: false, error: msg };
       }
     },
+    /* video Veo per shot (berbayar). Dipanggil dari tombol; izin berbayar wajib dicentang di ⚙ API. Hasil: work.videos[{shot,prompt,uri|error}] + blob URL di memori. */
+    async makeVideo(workId, shot, text, onTick) {
+      const w = store().state.works.find((x) => x.id === workId); if (!w) return { ok: false, error: 'Hasil tidak ditemukan.' };
+      if (!KO.store.settings.allowPaid) return { ok: false, error: 'Video Veo berbayar. Centang "Saya mengizinkan panggilan API berbayar" di ⚙ API dulu.' };
+      const why = KO.ai.videoReady(); if (why) return { ok: false, error: why };
+      const prompt = KO.ai.videoPrompt(text);
+      try {
+        const r = await KO.ai.generateVideo(prompt, '9:16', onTick);
+        const blob = await KO.ai.fetchVideoBlob(r.uri);
+        KO.run.vblobs = KO.run.vblobs || {}; KO.run.vblobs[r.uri] = blob;
+        const rest = (w.videos || []).filter((v) => v.shot !== shot);
+        store().patchWork(workId, { videos: rest.concat([{ shot, prompt, uri: r.uri, t: Date.now() }]).sort((a, b) => a.shot - b.shot) });
+        return { ok: true, blob };
+      } catch (err) {
+        const msg = KO.ai.humanize(err);
+        const rest = (w.videos || []).filter((v) => v.shot !== shot);
+        store().patchWork(workId, { videos: rest.concat([{ shot, prompt, error: msg }]).sort((a, b) => a.shot - b.shot) });
+        return { ok: false, error: msg };
+      }
+    },
+    /* muat ulang mp4 dari uri tersimpan (setelah aplikasi dibuka ulang) */
+    async loadVideo(uri) {
+      try { KO.run.vblobs = KO.run.vblobs || {}; KO.run.vblobs[uri] = await KO.ai.fetchVideoBlob(uri); return { ok: true, blob: KO.run.vblobs[uri] }; }
+      catch (err) { return { ok: false, error: KO.ai.humanize(err) }; }
+    },
     async runQueue(empId) {
       if (KO.run.working[empId]) return;
       for (;;) {
@@ -298,7 +332,8 @@
             images = await KO.actions.generatePanels(res.text, task);
           }
           const work = store().addWork({
-            emp: empId, kind: task.kind, title: parsed.title, body: parsed.body, taskId: task.id,
+            emp: empId, kind: task.kind, title: parsed.title,
+            outputType: empId === 'paul' ? (task.kind === 'video' ? 'video' : 'comic_image') : undefined, category: empId === 'paul' ? task.kind : undefined, body: parsed.body, taskId: task.id,
             simulated: !!res.simulated, status: parsed.status || null, images: images && images.length ? images : undefined
           });
           store().patchTask(task.id, { status: 'done', workId: work.id, simulated: !!res.simulated, error: res.error || null });

@@ -173,8 +173,9 @@
     const trendHint = task.kind === 'idea' ? '\nCari/verifikasi tren HARI INI / MINGGU INI (lihat KONTEKS WAKTU) bila Bos meminta ide viral/tren; ikuti aturan anti-halusinasi.' : '';
     const fmt = task.kind === 'comic' ? 'Format produksi: Komik 4–5 panel (karakter mili / @kooala.inc).'
       : task.kind === 'video' ? 'Format produksi: Konten Video.' : '';
+    const strict = emp.id === 'paul' ? '\n\nATURAN SINGLE-OUTPUT (KERAS): task ini HANYA ' + (task.kind === 'video' ? 'VIDEO (outputType "video"): tulis SHOT LIST per "Shot N" saja. DILARANG membuat komik/panel/gambar versi cerita yang sama.' : 'KOMIK (outputType "comic_image"): tulis "Panel 1…5" saja. DILARANG membuat shot list/video versi cerita yang sama.') + ' Jangan menawarkan atau menyertakan format lain; format lain hanya lewat task baru dari Bos. Jika instruksi Bos tidak menyebut format, kerjakan hanya format di atas dan tulis satu baris "FORMAT: hanya ' + (task.kind === 'video' ? 'video' : 'komik') + ' pada task ini".' : '';
     const content = 'TASK DARI BOS:\n"""\n' + clip(task.text, CAP.taskText) + '\n"""' + att + '\n\n' + fmt + '\n' + kindHelp + trendHint +
-      '\n\nKerjakan sekarang. Tulis hasilnya langsung (bukan percakapan), dalam Bahasa Indonesia kasual sesuai STYLE.md kecuali task meminta lain. Baris pertama harus "JUDUL: ...". Ingat: jangan mengarang fakta/angka/sumber.';
+      strict + '\n\nKerjakan sekarang. Tulis hasilnya langsung (bukan percakapan), dalam Bahasa Indonesia kasual sesuai STYLE.md kecuali task meminta lain. Baris pertama harus "JUDUL: ...". Ingat: jangan mengarang fakta/angka/sumber.';
     return { emp: emp.id, kind: 'task', system: systemFor(emp, { query: task.text + ' ' + (attach ? attach.title : '') }), messages: [{ role: 'user', content }], maxTokens: 3500, sim: () => simDeliverable(emp, task, attach) };
   }
 
@@ -330,7 +331,7 @@
     try {
       const res = await fetch(geminiUrl(cfg, IMAGE_MODEL), {
         method: 'POST', signal: to.signal, headers: geminiHeaders(cfg),
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } })
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], maxOutputTokens: 8192, imageConfig: { aspectRatio: '4:5' } } })
       });
       const raw = await res.text();
       if (!res.ok) throw geminiFail(cfg, res, raw);
@@ -342,6 +343,53 @@
     } finally { to.done(); }
     });
   }
+  /* ---------- video (Veo 3.1 via Worker). Berbayar; hanya lewat preset Worker (key tetap di server). ---------- */
+  function videoReady() {
+    const cfg = effective();
+    if (!cfg.proxy) return 'Video Veo hanya lewat preset "Gemini via Cloudflare Worker" (key aman di server). Pilih preset itu di ⚙ API.';
+    return notReadyReason();
+  }
+  const sleep = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new AIError('abort', 'Dibatalkan.')); }); });
+  /* Mulai klip 8 dtk, tunggu selesai (poll tiap 10 dtk, maks ±6 mnt), kembalikan { uri }. */
+  async function generateVideo(promptText, aspect, onTick, signal) {
+    const why = videoReady(); if (why) throw new AIError('config', why);
+    const start = await KO.proxy.call('/api/video/start', { method: 'POST', signal, body: { prompt: promptText, aspect: aspect === '16:9' ? '16:9' : '9:16' } });
+    for (let i = 0; i < 36; i++) {
+      await sleep(10000, signal);
+      if (onTick) onTick(i + 1);
+      const st = await KO.proxy.call('/api/video/status', { method: 'POST', signal, body: { name: start.name } });
+      if (st.done) { if (st.error) throw new AIError('video', st.error); return { uri: st.uri }; }
+    }
+    throw new AIError('timeout', 'Video belum selesai setelah ±6 menit. Coba lagi nanti.');
+  }
+  /* unduh mp4 lewat Worker → blob URL (hanya hidup selama aplikasi terbuka; berkas Veo di Google tersimpan sementara). */
+  async function fetchVideoBlob(uri, signal) {
+    const why = videoReady(); if (why) throw new AIError('config', why);
+    let res;
+    try { res = await fetch(KO.proxy.base() + '/api/video/file', { method: 'POST', signal, headers: KO.proxy.headers({ 'content-type': 'application/json' }), body: JSON.stringify({ uri }) }); }
+    catch (e) { throw new AIError('network', 'Tidak bisa menghubungi Worker untuk mengunduh video.'); }
+    if (res.status === 401) throw new AIError('pin', KO.proxy.pinMessage);
+    if (!res.ok) { let m = ''; try { const j = await res.json(); m = (j.error && (j.error.message || j.error)) || ''; } catch (e) { /* noop */ } throw new AIError('video', m || 'Gagal mengunduh video (' + res.status + ').'); }
+    return URL.createObjectURL(await res.blob());
+  }
+  /* pecah brief video Paul per "Shot N" (bila tak terdeteksi → satu klip dari seluruh brief) */
+  function splitShots(text) {
+    const t = String(text || ''), re = /^[ \t>#*_\-|]*shot\s*(\d{1,2})\b/gim, hits = []; let m;
+    while ((m = re.exec(t))) { if (!hits.some((h) => h.n === +m[1])) hits.push({ n: +m[1], i: m.index }); }
+    hits.sort((a, b) => a.i - b.i);
+    if (!hits.length) return [{ shot: 1, text: t.replace(/\s+/g, ' ').trim().slice(0, 1500), whole: true }];
+    return hits.slice(0, 8).map((h, k) => {
+      let seg = t.slice(h.i, k + 1 < hits.length ? hits[k + 1].i : t.length);
+      const stop = seg.search(/\n[ \t#*]*(CHECKLIST|CATATAN|Sumber Referensi)\b/); if (stop > 0) seg = seg.slice(0, stop);
+      return { shot: h.n, text: seg.replace(/\s+/g, ' ').trim().slice(0, 1500) };
+    });
+  }
+  /* prompt Veo dari satu shot: gaya @kooala.inc + teks shot; dialog/VO tetap bahasa Indonesia */
+  function videoPrompt(shotText) {
+    return 'Klip video vertikal 8 detik, gaya ilustrasi/animasi 2D kartun flat pastel ceria khas @kooala.inc, karakter utama Mili (wanita berkacamata cat-eye hitam, rambut cokelat bergelombang). ' +
+      'Tanpa logo atau merek nyata. Bila ada dialog/VO, ucapkan dalam bahasa Indonesia yang jelas.\n\nSHOT:\n' + String(shotText || '').slice(0, 1500);
+  }
+
   /* pecah teks Paul menjadi potongan "Panel 1" … "Panel 5" */
   function splitPanels(text) {
     const t = String(text || ''), re = /^[ \t>#*_\-]*panel\s*(\d{1,2})\b/gim, hits = []; let m;
@@ -574,7 +622,7 @@
 
   KO.ai = {
     AIError, effective, isApi, isBusy, cooldownLeft, trimContents, guardSize, builtinAvailable, notReadyReason, humanize,
-    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, splitPanels, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
+    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, splitPanels, generateVideo, fetchVideoBlob, splitShots, videoPrompt, videoReady, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
     get isReal() { return effective().type !== 'simulation'; }
   };
 })();
