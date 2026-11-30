@@ -121,7 +121,7 @@
     const m = KO.clock.nowMinutes();
     const st = KO.clock.status(m);
     const j = jakartaNow();
-    return 'KONTEKS WAKTU: hari ini ' + j.dateLong + ', ' + j.currentTime + ' WIB (' + TZ + '); ' + j.currentWeek + '. Status kantor: ' + KO.clock.fmt(m) + ' (' + st.label + '). Jam operasional kantor 05:00–22:00, istirahat 12:00–12:30.';
+    return 'KONTEKS WAKTU: hari ini ' + j.dateLong + ', ' + j.currentTime + ' WIB (' + TZ + '); ' + j.currentWeek + '. Status kantor: ' + KO.clock.fmt(m) + ' (' + st.label + '). Jam kerja kantor 05:00–00:00 (tutup pukul 00:00, buka lagi 05:00); istirahat 30 menit pada 12:30 dan 18:00 WIB.';
   }
 
   /* ---------- system prompt ---------- */
@@ -432,7 +432,8 @@
   function n8nSession(kind, emp) {
     const s = KO.store.settings;
     if (!s.n8nSid) { s.n8nSid = KO.uid(); try { KO.store.saveSettings(); } catch (e) { /* noop */ } }
-    return 'kooala-' + s.n8nSid + (emp === 'bhola' ? '-bhola-' : '-') + (kind === 'task' || kind === 'test' ? kind + '-' + Date.now().toString(36) : kind);   // task: sesi baru agar memori n8n tidak tercampur
+    const ep = (s.n8nEpoch && s.n8nEpoch[emp]) || 0;
+    return 'kooala-' + s.n8nSid + (emp === 'bhola' ? '-bhola-' : '-') + (ep ? 'e' + ep + '-' : '') + (kind === 'task' || kind === 'test' ? kind + '-' + Date.now().toString(36) : kind);   // task: sesi baru agar memori n8n tidak tercampur
   }
   /* ambil teks balasan dari bentuk respons n8n/OpenAI-Responses/chat/teks biasa */
   function pickText(v, d) {

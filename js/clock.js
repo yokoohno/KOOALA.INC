@@ -18,19 +18,15 @@
     return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   }
 
+  const breakAt = (min) => S.breaks.find((b) => min >= b[0] && min < b[1]) || null;
   function modeAt(min) {
-    if (min >= S.breakStart && min < S.breakEnd) return 'break';
-    if (min >= S.open && min < S.close) return 'work';
-    return 'closed';
+    if (breakAt(min)) return 'break';
+    return min >= S.open && min < S.close ? 'work' : 'closed';
   }
 
   function status(min) {
-    const mode = modeAt(min);
-    const label = {
-      work: 'Kantor Buka · jam kerja',
-      break: 'Istirahat (12:00–12:30)',
-      closed: 'Kantor Tutup (Buka 05:00)'
-    }[mode];
+    const mode = modeAt(min), br = breakAt(min);
+    const label = { work: 'Kantor Buka · jam kerja', break: 'Istirahat (' + (br ? fmt(br[0]) + '–' + fmt(br[1]) : '') + ')', closed: 'Kantor Tutup (Buka ' + fmt(S.open) + ')' }[mode];
     return { mode, label };
   }
 

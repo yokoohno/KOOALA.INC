@@ -33,6 +33,42 @@
   /* ---- perintah "meeting": kata kunci → agen berjalan ke ruang meeting (scene 3D) + konfirmasi singkat di chat ---- */
   const MEET_END = /(selesai|usai|bubar)\s+meeting|meeting\s+(selesai|usai|bubar)|\bbubar\b|kembali\s+kerja|balik\s+kerja/i;
   const MEET_START = /\bmeeting\b/i;
+  /* "meeting 2 menit" / "meeting 30 detik" / "meeting 2" (tanpa satuan = menit) / "5 menit meeting". Mengembalikan ms (5 dtk–4 jam) atau null. */
+  function meetingDuration(text) {
+    const t = String(text || '').toLowerCase().replace(/,/g, '.');
+    let m = /\bmeeting\b([^\d\n]{0,14}?)(\d+(?:\.\d+)?)\s*(detik|dtk|menit|mnt|jam)?(?![\d:.])/.exec(t), n, u;
+    if (m && /\b(jam|pukul|pkl|tgl|tanggal)\b/.test(m[1])) m = null;       // "meeting jam 3" = jadwal, bukan durasi
+    if (m) { n = parseFloat(m[2]); u = m[3] || 'menit'; }
+    else { m = /(\d+(?:\.\d+)?)\s*(detik|dtk|menit|mnt|jam)\s*(?:untuk\s+)?meeting\b/.exec(t); if (!m) return null; n = parseFloat(m[1]); u = m[2]; }
+    const ms = n * (/^(detik|dtk)$/.test(u) ? 1000 : u === 'jam' ? 3600000 : 60000);
+    return Math.min(4 * 3600000, Math.max(5000, Math.round(ms)));
+  }
+  function durLabel(ms) { const s = Math.round(ms / 1000); return s < 60 ? s + ' detik' : s % 60 ? Math.floor(s / 60) + ' menit ' + (s % 60) + ' detik' : s < 3600 ? s / 60 + ' menit' : (s % 3600 ? (s / 3600).toFixed(1).replace('.0', '') : s / 3600) + ' jam'; }
+  const clockStr = (ts) => { const d = new Date(ts), p = (n) => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+  /* timer meeting berbasis jam perangkat: tiap 1 dtk bandingkan Date.now() >= meetingEndTime (bukan setTimeout tunggal → tetap akurat meski tab di-throttle/tidur) */
+  KO.run.meetings = [];
+  let meetTick = null;
+  function meetingCheck() {
+    const now = Date.now(), due = KO.run.meetings.filter((m) => now >= m.end);
+    if (!due.length) return;
+    KO.run.meetings = KO.run.meetings.filter((m) => now < m.end);
+    due.forEach((m) => {
+      if (KO.scene && KO.scene.meeting) KO.scene.meeting(m.ids, false);       // → c.meet=false → agen jalan kembali ke meja masing-masing, status kembali normal
+      store().addMsg(m.ch, 'sys', '⏰ Meeting ' + durLabel(m.ms) + ' selesai (' + clockStr(m.end) + '). Semua kembali ke meja kerja.');
+      if (KO.ui && KO.ui.toast) KO.ui.toast('⏰ Meeting selesai — kembali ke meja');
+    });
+    KO.bus.emit('status');
+    if (!KO.run.meetings.length && meetTick) { clearInterval(meetTick); meetTick = null; }
+  }
+  function scheduleMeetingEnd(ch, ids, ms) {
+    KO.run.meetings.forEach((m) => { m.ids = m.ids.filter((id) => ids.indexOf(id) < 0); });       // meeting baru menggantikan timer lama untuk agen yang sama
+    KO.run.meetings = KO.run.meetings.filter((m) => m.ids.length);
+    if (!ms) return null;
+    const end = Date.now() + ms;                                                                  // meetingEndTime = jam perangkat sekarang + durasi
+    KO.run.meetings.push({ ch, ids: ids.slice(), end, ms });
+    if (!meetTick) meetTick = setInterval(meetingCheck, 1000);
+    return end;
+  }
   function meetingIntent(text) { return MEET_END.test(text) ? 'end' : MEET_START.test(text) ? 'start' : null; }
   /* target di group chat: @all / tanpa mention → semua agen; @nama → hanya yang di-tag (nama yang belum ada di scene, mis. @yokoono, dilaporkan) */
   function groupTargets(text) {
@@ -62,9 +98,11 @@
     }
   };
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-  function runMeeting(ch, intent, ids) {
+  function runMeeting(ch, intent, ids, ms) {
     const on = intent === 'start';
     const moved = KO.scene && KO.scene.meeting ? KO.scene.meeting(ids, on) : ids;
+    const endAt = scheduleMeetingEnd(ch, moved, on ? ms : 0);       // 'bubar' manual membatalkan timer
+    KO.bus.emit('status');
     return enqueue(ch, async () => {
       for (const id of moved) {
         const emp = KO.byId(id); if (!emp) continue;
@@ -74,6 +112,7 @@
         store().addMsg(ch, id, lines[Math.floor(Math.random() * lines.length)], { kind: 'action' });
         setTyping(ch, id, false);
       }
+      if (endAt) store().addMsg(ch, 'sys', '⏱ Meeting ' + durLabel(ms) + ' — otomatis bubar pukul ' + clockStr(endAt) + ' (jam perangkat).');
     });
   }
 
@@ -196,7 +235,7 @@
   }
 
   KO.actions = {
-    mentions, meetingIntent, groupTargets, commandIntent, sendMessageToTask, handoffWork,
+    mentions, meetingIntent, meetingDuration, groupTargets, commandIntent, sendMessageToTask, handoffWork,
 
     sendPrivate(empId, text) {
       text = (text || '').trim(); if (!text) return;
@@ -207,8 +246,8 @@
       const cmd = commandIntent(text);
       if (cmd) return runCommand(empId, empId, text, cmd);        // aksi nyata: masukin task / kirim ke agen
       const intent = meetingIntent(text);
-      if (intent) return runMeeting(empId, intent, [empId]);      // chat individu: hanya karakter ini
-      return enqueue(empId, () => reply(empId, emp, () => KO.ai.chatRequest(emp, store().state.chats[empId])));
+      if (intent) return runMeeting(empId, intent, [empId], meetingDuration(text));      // chat individu: hanya karakter ini
+      return enqueue(empId, () => reply(empId, emp, () => KO.ai.chatRequest(emp, store().memory(empId))));
     },
 
     sendGroup(text) {
@@ -224,7 +263,7 @@
       if (intent) {                                              // group chat: @all / tanpa mention = semua; @nama = yang di-tag saja
         const tg = groupTargets(text);
         if (tg.missing.length) store().addMsg('group', 'sys', tg.missing.map((n) => '@' + n).join(', ') + ' belum ada di kantor, jadi dilewati.');
-        return tg.ids.length ? runMeeting('group', intent, tg.ids) : Promise.resolve();
+        return tg.ids.length ? runMeeting('group', intent, tg.ids, meetingDuration(text)) : Promise.resolve();
       }
       const ids = mentions(text);
       if (!ids.length) {
@@ -234,7 +273,7 @@
       return enqueue('group', async () => {
         for (const id of ids) {
           const emp = KO.byId(id);
-          await reply('group', emp, () => KO.ai.groupRequest(emp, store().state.chats.group));
+          await reply('group', emp, () => KO.ai.groupRequest(emp, store().memory('group')));
         }
       });
     },

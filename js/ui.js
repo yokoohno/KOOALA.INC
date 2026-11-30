@@ -112,6 +112,7 @@
       h('div', { class: 'p-title' },
         h('b', { text: group ? 'Group Chat Tim' : emp.name }),
         h('small', { id: 'pStatus', text: group ? 'Tag temanmu dengan @nama atau @all' : emp.role })),
+      group || ui.tab === 'chat' ? h('button', { class: 'x kebab', 'aria-label': 'Menu chat', 'aria-haspopup': 'true', onclick: (ev) => { ev.stopPropagation(); const mn = $('#pMenu'); if (mn) mn.hidden = !mn.hidden; }, text: '⋯' }) : null,
       h('button', { class: 'x', 'aria-label': 'Tutup', onclick: U.closePanel, text: '✕' }));
     const tabs = h('div', { class: 'p-tabs', hidden: group });
     [['chat', '💬 Chat'], ['task', '📝 Task'], ['works', '📂 Hasil']].forEach(([k, label]) => {
@@ -120,9 +121,31 @@
     const body = h('div', { class: 'p-body' });
     const foot = h('div', { class: 'p-foot' });
     p.append(head, tabs, body, foot);
+    if (group || ui.tab === 'chat') p.append(chatMenu(group ? 'group' : ui.id, group ? 'tim' : emp.name));
+    p.onclick = (ev) => { const mn = $('#pMenu'); if (mn && !mn.hidden && !ev.target.closest('.p-menu')) mn.hidden = true; };
     refs = { head, tabs, body, foot, group, emp };
     buildFoot(); renderBody(true);
     updatePanelStatus();
+  }
+
+  /* ---- menu ⋯ : Bersihkan Layar (memori tetap) & Reset Memori (topik baru). Konfirmasi dua ketukan di tempat, tanpa confirm() ---- */
+  function chatMenu(ch, who) {
+    const mn = h('div', { class: 'p-menu', id: 'pMenu', hidden: true, role: 'menu' });
+    const item = (icon, title, sub, armedText, run) => {
+      const t = h('b', { text: icon + ' ' + title }), b = h('small', { text: sub });
+      const btn = h('button', { class: 'p-mi', type: 'button', role: 'menuitem' }, t, b); let timer = 0;
+      const disarm = () => { clearTimeout(timer); timer = 0; btn.classList.remove('armed'); t.textContent = icon + ' ' + title; b.textContent = sub; };
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (!timer) { btn.classList.add('armed'); t.textContent = '⚠ Yakin? Ketuk lagi'; b.textContent = armedText; timer = setTimeout(disarm, 5000); return; }
+        disarm(); mn.hidden = true; run();
+      });
+      return btn;
+    };
+    mn.append(
+      item('🧹', 'Bersihkan Layar', 'Hapus tampilan saja — memori obrolan tetap, ' + who + ' masih nyambung topiknya', 'Layar dikosongkan. Memori tetap tersimpan.', () => { KO.store.clearScreen(ch); U.toast('Layar dibersihkan — memori tetap ✔'); }),
+      item('🔄', 'Reset Memori (Topik Baru)', 'Kosongkan layar DAN lupakan percakapan sebelumnya', 'Layar + memori dikosongkan. Tidak bisa dibatalkan.', () => { KO.store.resetMemory(ch); U.toast('Memori direset — topik baru ✔'); }));
+    return mn;
   }
 
   function updatePanelStatus() {
@@ -221,10 +244,17 @@
     text = String(text == null ? '' : text);
     const cut = text.search(/\n[ \t#*_]*Sumber\b[^\n]*(?::|\n)/i);
     const main = cut > 0 ? text.slice(0, cut) : text, tail = cut > 0 ? text.slice(cut) : '';
-    const link = (str) => str.split(/(\(?\s*https?:\/\/[^\s)<>]+\s*\)?)/g).map((p, i) => {
-      if (i % 2 === 0) return p;
-      const m = /(https?:\/\/[^\s)<>]+)/.exec(p), url = m[1].replace(/[.,;]+$/, '');
-      return h('em', { class: 'src' }, p.slice(0, m.index), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }), p.slice(m.index + m[1].length));
+    const short = (u) => { try { const x = new URL(u); const p = (x.pathname + x.search).replace(/\/$/, ''); return x.hostname.replace(/^www\./, '') + (p.length > 1 ? (p.length > 26 ? p.slice(0, 24) + '…' : p) : ''); } catch (e) { return u; } };
+    const a = (url, label) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label || short(url) });
+    const MD = /(\(?[ \t]*\[[^\]\n]+\]\([ \t]*https?:\/\/[^\s)]+[ \t]*\)[ \t]*\)?)/g;      // ([teks](url)) atau [teks](url) → tautan rapi
+    const URLRE = /(\(?[ \t]*https?:\/\/[^\s)<>]+[ \t]*\)?)/g;
+    const link = (str) => str.split(MD).flatMap((seg, i) => {
+      if (i % 2 === 1) { const m = /\[([^\]\n]+)\]\(\s*(https?:\/\/[^\s)]+)\s*\)/.exec(seg); return [h('em', { class: 'src' }, a(m[2].replace(/[.,;]+$/, ''), m[1]))]; }
+      return seg.split(URLRE).map((p, j) => {
+        if (j % 2 === 0) return p;
+        const m = /(https?:\/\/[^\s)<>]+)/.exec(p), url = m[1].replace(/[.,;]+$/, '');
+        return h('em', { class: 'src' }, a(url));
+      });
     });
     const out = link(main);
     if (tail) out.push(h('span', { class: 'src-block' }, ...link(tail)));
@@ -237,7 +267,13 @@
   }
 
   function renderChat(b, ch) {
-    const list = KO.store.state.chats[ch];
+    const list = KO.store.visible(ch);
+    if (!list.length) {
+      const last = KO.store.meta(ch).last, who = ch === 'group' ? 'Tim' : (KO.byId(ch) || { name: 'Agen' }).name;
+      b.append(h('div', { class: 'empty-chat' }, h('div', { class: 'ec-ico', text: last === 'memory' ? '✨' : last === 'screen' ? '🧹' : '💬' }),
+        h('b', { text: last === 'memory' ? 'Topik baru dimulai' : last === 'screen' ? 'Layar bersih' : 'Belum ada pesan' }),
+        h('small', { text: last === 'memory' ? 'Memori direset — ' + who + ' mulai dari awal.' : last === 'screen' ? 'Memori obrolan masih tersimpan, ' + who + ' tetap nyambung dengan topik tadi.' : 'Tulis pesan di bawah untuk mulai ngobrol.' })));
+    }
     list.forEach((m) => {
       if (m.from === 'boss') b.append(h('div', { class: 'msg boss' }, h('div', { class: 'bub' }, withMentions(m.text))));
       else if (m.from === 'sys') b.append(h('div', { class: 'msg sys' }, h('div', { class: 'bub' }, m.text)));
@@ -552,7 +588,7 @@
       h('div', { class: 'sim-title', text: 'Simulasi jam kantor' }),
       ...[['auto', '🕒 Otomatis (jam perangkat)'], ['work', '🟢 Simulasi Jam Kerja'], ['break', '☕ Simulasi Istirahat'], ['closed', '🌙 Simulasi Kantor Tutup']].map(([k, label]) =>
         h('button', { class: 'sim-opt' + (KO.clock.sim === k ? ' on' : ''), onclick: () => { KO.clock.setSim(k); KO.store.settings.clockSim = k; m.hidden = true; KO.bus.emit('clockmode'); }, text: label })),
-      h('small', { text: 'Jam kerja 05:00–22:00 · istirahat 12:00–12:30' }));
+      h('small', { text: 'Jam kerja 05:00–00:00 · istirahat 12:30 & 18:00 (30 menit)' }));
     m.hidden = false;
   };
 

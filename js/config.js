@@ -85,9 +85,9 @@
   };
 
   /* Jadwal kantor (menit sejak 00:00, jam perangkat) */
-  KO.SCHEDULE = { open: 5 * 60, close: 22 * 60, breakStart: 12 * 60, breakEnd: 12 * 60 + 30 };
+  KO.SCHEDULE = { open: 5 * 60, close: 24 * 60, breaks: [[12 * 60 + 30, 13 * 60], [18 * 60, 18 * 60 + 30]] };   // buka 05:00–24:00 (00:00); istirahat 30 menit: 12:30 dan 18:00
   /* Titik waktu simulasi (menit) untuk tombol "Simulasi" */
-  KO.SIM_TIMES = { work: 10 * 60 + 30, break: 12 * 60 + 15, closed: 23 * 60 + 30 };
+  KO.SIM_TIMES = { work: 10 * 60 + 30, break: 12 * 60 + 45, closed: 2 * 60 };
 
   /* URL Cloudflare Worker (hasil `wrangler deploy`), mis. 'https://kooala-office.NAMA.workers.dev'. Boleh dikosongkan dan diisi lewat ⚙ API.
      JANGAN menaruh API key atau PIN di sini: key Gemini hanya ada di secret Worker, PIN diketik di tombol 🔑 PIN dan disimpan di localStorage perangkat. */

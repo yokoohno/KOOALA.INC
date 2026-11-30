@@ -47,6 +47,7 @@
 
   const state = Object.assign(defaults(), parse(lsGet(K_STATE), {}));
   CHANNELS.forEach((c) => { if (!Array.isArray(state.chats[c])) state.chats[c] = []; });
+  if (!state.chatMeta || typeof state.chatMeta !== 'object') state.chatMeta = {};   // per kanal: { screenFrom, memFrom, last } (cap waktu; pesan tidak dihapus)
   if (!Array.isArray(state.tasks)) state.tasks = [];
   if (!Array.isArray(state.works)) state.works = [];
   if (!state.ui) state.ui = { bannerDismissed: false };
@@ -105,6 +106,16 @@
     removeWork(id) {
       state.works = state.works.filter((w) => w.id !== id); save(); KO.bus.emit('works', null);
     },
-    clearChat(ch) { state.chats[ch] = []; save(); KO.bus.emit('chat', { ch }); }
+    clearChat(ch) { state.chats[ch] = []; save(); KO.bus.emit('chat', { ch }); },
+    /* Bersihkan Layar: pesan lama disembunyikan, TAPI tetap jadi memori AI. Reset Memori: layar bersih + AI tidak lagi melihat pesan lama + sesi n8n baru. */
+    meta(ch) { return state.chatMeta[ch] || { screenFrom: 0, memFrom: 0, last: '' }; },
+    visible(ch) { const f = KO.store.meta(ch).screenFrom; return (state.chats[ch] || []).filter((m) => (m.t || 0) > f); },
+    memory(ch) { const f = KO.store.meta(ch).memFrom; return (state.chats[ch] || []).filter((m) => (m.t || 0) > f); },
+    clearScreen(ch) { const m = Object.assign({ screenFrom: 0, memFrom: 0 }, state.chatMeta[ch]); m.screenFrom = Date.now(); m.last = 'screen'; state.chatMeta[ch] = m; save(); KO.bus.emit('chat', { ch }); },
+    resetMemory(ch) {
+      const now = Date.now(); state.chatMeta[ch] = { screenFrom: now, memFrom: now, last: 'memory' }; save();
+      const ep = settings.n8nEpoch = settings.n8nEpoch || {}; (ch === 'group' ? (KO.TEAM || []).map((e) => e.id) : [ch]).forEach((id) => { ep[id] = (ep[id] || 0) + 1; });
+      saveSettings(); KO.bus.emit('chat', { ch });
+    }
   };
 })();
