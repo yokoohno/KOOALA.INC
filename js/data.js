@@ -4,7 +4,7 @@
   'use strict';
   const KO = (window.KO = window.KO || {});
   const K = 'kooala.office.data.v2';
-  const LIM = { bholaStore: 150000, bholaPrompt: 30000, rows: 2000, promptRows: 80 };
+  const LIM = { bholaStore: 400000, bholaPrompt: 30000, rows: 2000, promptRows: 80 };
   const TZ = 'Asia/Jakarta';
   /* 5 field utama nasabah: nama · no_polis · jatuh_tempo (YYYY-MM-DD, Asia/Jakarta) · produk · premi (nominal + mata uang/frekuensi bila perlu) */
   const FIELDS = ['nama', 'no_polis', 'jatuh_tempo', 'produk', 'premi'];
@@ -26,6 +26,51 @@
     for (const x of scored) { if (used + x.c.length > budget) { if (keep.length) continue; keep.push({ i: x.i, c: x.c.slice(0, budget) }); used = budget; break; } keep.push(x); used += x.c.length + 2; }
     keep.sort((a, b) => a.i - b.i);
     return { text: keep.map((x) => x.c).join('\n\n'), n: keep.length, total: chunks.length };
+  }
+  /* ---------- pustaka berbentuk TABEL (CSV tarif/premi): cari BARIS yang cocok per kolom, bukan per kemiripan kata ----------
+     Kasus: "premi pria 27 tahun Bronze B PWM" → baris dengan plan=Bronze B, usia=27, gender=Pria. Pencarian kata-per-potongan membuat
+     potongan awal tabel (Bronze A usia 1–21) selalu menang karena semua potongan tampak mirip. */
+  function parseTable(text) {
+    const lines = String(text).split('\n'); let best = null, run = null;
+    const commas = (l) => (l.match(/,/g) || []).length;
+    lines.forEach((l, i) => {
+      const n = commas(l);
+      if (n >= 3 && l.trim()) { if (run && run.n === n) run.end = i; else { if (run && (!best || run.end - run.start > best.end - best.start)) best = run; run = { n, start: i, end: i }; } }
+      else if (l.trim()) { if (run && (!best || run.end - run.start > best.end - best.start)) best = run; run = null; }
+    });
+    if (run && (!best || run.end - run.start > best.end - best.start)) best = run;
+    if (!best || best.end - best.start < 30) return null;
+    const split = (l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cols = split(lines[best.start]);
+    if (cols.some((c) => /^[\d.]+$/.test(c))) return null;                                         // baris pertama harus header (bukan angka)
+    const rows = lines.slice(best.start + 1, best.end + 1).map(split);
+    const rest = lines.slice(0, best.start).concat(lines.slice(best.end + 1)).join('\n');
+    return { cols, rows, rest, headLine: lines[best.start] };
+  }
+  const initials = (v) => (String(v).match(/[A-Z]{2,}(?=[A-Z][a-z])|[A-Z][a-z]+|[A-Z]+|\d+/g) || []).map((w) => w[0]).join('').toLowerCase();   // "PRUWell Medical" → "pwm"
+  function pickRows(tb, query, maxRows) {
+    const q = ' ' + String(query).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const has = (w) => q.indexOf(' ' + w + ' ') >= 0;
+    const ownYes = /own ?-?risk|ownrisk/.test(String(query).toLowerCase()), ownNo = /(tanpa|tidak|non|no|without) +own ?-?risk/.test(String(query).toLowerCase());
+    const GEN = { pria: ['pria', 'laki', 'lelaki', 'cowok', 'male'], wanita: ['wanita', 'perempuan', 'cewek', 'female'] };
+    const nums = (String(query).match(/(?<!\d)\d{1,3}(?!\d)/g) || []);                                // juga "27thn", "27tahun"
+    const scored = tb.rows.map((r, i) => {
+      let sc = 0;
+      r.forEach((v0, ci) => {
+        const v = String(v0).toLowerCase().trim(); if (!v) return;
+        const col = String(tb.cols[ci] || '').toLowerCase();
+        if (v === 'true' || v === 'false') { if (/own/.test(col) && (ownYes || ownNo)) sc += (v === 'true') === (ownYes && !ownNo) ? 1 : -2; return; }
+        if (/^\d{1,3}$/.test(v)) { if (/usia|umur|age/.test(col) && nums.indexOf(v) >= 0) sc += 2; return; }          // usia cocok = bobot tinggi
+        if (/^[\d.,\-]+$/.test(v)) return;                                                                          // nominal/periode tidak dicocokkan
+        if (GEN[v]) { if (GEN[v].some(has)) sc += 1; return; }
+        if (v.length >= 3 && q.indexOf(' ' + v.replace(/[^a-z0-9]+/g, ' ').trim() + ' ') >= 0) { sc += 1; return; }
+        const ab = initials(v0); if (ab.length >= 2 && ab.length <= 5 && has(ab)) sc += 1;                         // singkatan, mis. "pwm"
+      });
+      return { i, r, sc };
+    }).filter((x) => x.sc >= 3).sort((a, b) => b.sc - a.sc || a.i - b.i);
+    if (!scored.length) return null;
+    const top = scored[0].sc, hit = scored.filter((x) => x.sc === top);
+    return { rows: hit.slice(0, maxRows).sort((a, b) => a.i - b.i).map((x) => x.r), matched: hit.length, total: tb.rows.length };
   }
   const read = () => { try { const o = JSON.parse(localStorage.getItem(K) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
   let data = read();
@@ -183,6 +228,24 @@
     LIM, FIELDS, LABELS, cleanPremi, migrate, sample, todayISO, dayNum, isoFromDay, longDate, parseDate, parseCsv, toCsv, rowsFromMatrix, rowsFromCsv, rkey, daysLeft, validRow,
     importClientsFile, importLibraryFile,
     bhola() { return (data.bhola && data.bhola.text) || ''; },
+    /* ---- daftar file pustaka Bhola: teks disimpan satu blok dengan penanda "=== nama ===" per file; di sini diurai/dirakit ulang ---- */
+    libFiles() {
+      const t = D.bhola(), re = /^=== (.+\.(?:txt|md|csv|tsv|xlsx|xls|pdf)) ===[ \t]*$/gim, out = [];
+      let m, last = 0, name = null, idx = [];
+      while ((m = re.exec(t))) idx.push({ name: m[1].trim(), s: m.index, b: m.index + m[0].length });
+      const lead = (idx.length ? t.slice(0, idx[0].s) : t).trim();
+      if (lead) out.push({ name: '(teks manual)', folder: '', base: '(teks manual)', text: lead, manual: true });
+      idx.forEach((x, i) => {
+        const txt = t.slice(x.b, i + 1 < idx.length ? idx[i + 1].s : t.length).trim();
+        const k = x.name.lastIndexOf('/');
+        out.push({ name: x.name, folder: k > 0 ? x.name.slice(0, k) : '', base: k > 0 ? x.name.slice(k + 1) : x.name, text: txt });
+      });
+      return out;
+    },
+    setLibFiles(list) {
+      const txt = list.map((f) => f.manual ? f.text : '=== ' + f.name + ' ===\n' + f.text).join('\n\n');
+      return D.setBhola(txt, 'files');
+    },
     bholaMeta() { return data.bhola || null; },
     setBhola(text, name) {
       text = String(text || '').slice(0, LIM.bholaStore);
@@ -205,8 +268,19 @@
       if (id === 'bhola') {
         const t = D.bhola().trim(); if (!t) return '';
         const budget = Math.min(opts.budget || LIM.bholaPrompt, LIM.bholaPrompt);
-        const sel = pickChunks(t, opts.query || '', budget);
+        const tb = parseTable(t);
+        let tblTxt = '';
+        if (tb) {
+          const pr = pickRows(tb, opts.query || '', 24) || (opts.prev ? pickRows(tb, (opts.query || '') + ' ' + opts.prev, 24) : null);
+          const note = tb.cols.some((c) => /_ribu$/i.test(c)) ? ' Kolom berakhiran _ribu dalam RIBUAN rupiah (mis. 8976 = Rp 8.976.000).' : '';
+          tblTxt = 'TABEL TARIF (' + tb.rows.length + ' baris; kolom: ' + tb.cols.join(' | ') + '). Hanya kolom ini yang ada di tabel — bila Bos menanyakan faktor di luar kolom (mis. merokok/perokok, pekerjaan), katakan terus terang tabel tidak memuatnya; jangan mengarang.' + note +
+            (pr ? '\nBARIS YANG COCOK dengan pertanyaan (' + pr.rows.length + (pr.matched > pr.rows.length ? ' dari ' + pr.matched + ' baris yang sama-sama cocok' : '') + ') — ' + tb.cols.join(',') + ':\n' + pr.rows.map((r) => r.join(',')).join('\n')
+                : '\n(Tidak ada baris yang cocok persis dengan pertanyaan; minta Bos menyebut plan, usia, dan gender.)');
+        }
+        const sel = pickChunks(tb ? tb.rest : t, opts.query || '', budget);
         const head = 'PUSTAKA PRODUK INTERNAL (dari "Data Tim"; rujukan utama bersama situs resmi prudentialsyariah.co.id — bila ada selisih, sebutkan & tandai perlu verifikasi; jangan mengarang di luar data ini; sebut "menurut pustaka internal" saat memakainya)';
+        if (tblTxt && !sel.text) return head + ':\n<<<\n' + tblTxt + '\n>>>';
+        if (tblTxt) return head + ' — tabel + ' + sel.n + ' dari ' + sel.total + ' bagian teks yang relevan:\n<<<\n' + tblTxt + '\n\n' + sel.text + '\n>>>';
         if (!sel.text) return head + ': ada ' + t.length + ' karakter, tetapi tidak ada bagian yang cocok dengan pertanyaan ini. Jangan mengarang; bila perlu, minta Bos menyebut nama produk/istilahnya.';
         return head + ' — ' + sel.n + ' dari ' + sel.total + ' bagian yang relevan:\n<<<\n' + sel.text + '\n>>>';
       }

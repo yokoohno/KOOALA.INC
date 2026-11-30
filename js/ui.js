@@ -48,6 +48,7 @@
   function statusOf(id) {
     if (KO.run.working[id]) return { key: 'busy', text: 'Sedang Mengerjakan…' };
     if (KO.isReplying(id)) return { key: 'reply', text: 'Mengetik balasan…' };
+    if (KO.mode !== 'closed' && KO.scene && KO.scene.isMeeting && KO.scene.isMeeting(id)) return { key: 'meeting', text: 'Meeting' };
     if (KO.mode === 'break') return { key: 'break', text: 'Istirahat' };
     if (KO.mode === 'closed') return { key: 'closed', text: 'Pulang' };
     return { key: 'work', text: 'Bekerja' };
@@ -279,10 +280,14 @@
   };
 
   function renderWorks(b) {
-    const works = KO.store.state.works.filter((w) => (ui.showAll || w.emp === ui.id) && (ui.kind === 'all' || w.kind === ui.kind));
-    const countOf = (k) => KO.store.state.works.filter((w) => (ui.showAll || w.emp === ui.id) && (k === 'all' || w.kind === k)).length;
+    /* kategori per agen: hanya jenis hasil milik agen ini (Adit → Client, Paul → Comic & Video, dst). Mode "Semua tim" → hanya jenis yang ada hasilnya. */
+    const mine = KO.store.state.works.filter((w) => ui.showAll || w.emp === ui.id);
+    const kinds = ui.showAll ? Object.keys(KO.KINDS).filter((k) => mine.some((w) => w.kind === k)) : (refs.emp.kinds || []).filter((k) => KO.KINDS[k]);
+    if (ui.kind !== 'all' && kinds.indexOf(ui.kind) < 0) ui.kind = 'all';
+    const works = mine.filter((w) => ui.kind === 'all' || w.kind === ui.kind);
+    const countOf = (k) => mine.filter((w) => k === 'all' || w.kind === k).length;
     const chips = h('div', { class: 'chips' });
-    [['all', 'Semua']].concat(Object.keys(KO.KINDS).map((k) => [k, KO.KINDS[k].icon + ' ' + KO.KINDS[k].label])).forEach(([k, label]) => {
+    [['all', 'Semua']].concat(kinds.length > 1 || ui.showAll ? kinds.map((k) => [k, KO.KINDS[k].icon + ' ' + KO.KINDS[k].label]) : []).forEach(([k, label]) => {
       chips.append(h('button', { class: 'kchip' + (ui.kind === k ? ' on' : ''), onclick: () => { ui.kind = k; renderBody(); }, text: label + ' ' + countOf(k) }));
     });
     chips.append(h('button', { class: 'kchip toggle' + (ui.showAll ? ' on' : ''), onclick: () => { ui.showAll = !ui.showAll; renderBody(); }, text: ui.showAll ? '👥 Semua tim' : '👤 ' + refs.emp.name }));
@@ -312,6 +317,48 @@
     }));
   }
 
+  /* video Paul: satu kartu per shot, tombol "Buat video" (Veo 8 dtk, berbayar, wajib konfirmasi). */
+  function videoGallery(w) {
+    const shots = KO.ai.splitShots(w.body), saved = {}; (w.videos || []).forEach((v) => { saved[v.shot] = v; });
+    const blobs = () => (KO.run.vblobs = KO.run.vblobs || {});
+    return h('div', { class: 'vids' }, h('small', { class: 'vids-note', text: '🎬 Klip 8 dtk per shot · vertikal 9:16 · berbayar (Veo)' }), shots.map((sh) => {
+      const v = saved[sh.shot], wrap = h('div', { class: 'vid-card' }), acts = h('div', { class: 'acts' });
+      wrap.append(h('small', { text: sh.whole ? 'Seluruh brief' : 'Shot ' + sh.shot }));
+      const showVideo = (blob) => {
+        wrap.querySelectorAll('.vid-slot').forEach((n) => n.remove());
+        const slot = h('div', { class: 'vid-slot' }, h('video', { src: blob, controls: true, playsinline: true, preload: 'metadata' }));
+        wrap.insertBefore(slot, acts);
+        acts.querySelectorAll('.dl').forEach((n) => n.remove());
+        acts.prepend(h('a', { class: 'mini dl', href: blob, download: 'kooala-video-shot-' + sh.shot + '.mp4', text: '⬇ Download' }));
+      };
+      const note = (t, bad) => { wrap.querySelectorAll('.vid-msg').forEach((n) => n.remove()); if (t) wrap.insertBefore(h('div', { class: bad ? 'panel-err vid-msg' : 'vid-msg', text: t }), acts); };
+      const btn = h('button', { class: 'mini', type: 'button', text: v && v.uri ? '↻ Buat ulang' : '🎬 Buat video' });
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (!window.confirm('Buat klip video 8 detik dengan Veo?\n\nIni panggilan API BERBAYAR ke akun Google AI Anda (butuh billing aktif). Tarif: cek ai.google.dev/pricing.\nProses ±1–6 menit — biarkan aplikasi terbuka.')) return;
+        btn.disabled = true; btn.textContent = '⏳ Membuat…'; note('');
+        const r = await KO.actions.makeVideo(w.id, sh.shot, sh.text, (n) => { btn.textContent = '⏳ Menunggu ' + (n * 10) + ' dtk'; });
+        if (!r.ok) { U.toast('⚠ ' + r.error); }
+        // makeVideo mengubah work → daftar dirender ulang oleh bus 'works'
+      });
+      if (v && v.uri) {
+        if (blobs()[v.uri]) showVideo(blobs()[v.uri]);
+        else {
+          const load = h('button', { class: 'mini', type: 'button', text: '▶ Muat video' });
+          load.addEventListener('click', async (ev) => {
+            ev.stopPropagation(); load.disabled = true; load.textContent = '⏳ Mengunduh…';
+            const r = await KO.actions.loadVideo(v.uri);
+            if (r.ok) { showVideo(r.blob); load.remove(); } else { note(r.error, true); load.disabled = false; load.textContent = '▶ Muat video'; }
+          });
+          acts.append(load);
+        }
+      } else if (v && v.error) note(v.error, true);
+      acts.append(btn);
+      wrap.append(acts);
+      return wrap;
+    }));
+  }
+
   function workCard(w) {
     const e = KO.byId(w.emp), k = KO.KINDS[w.kind] || { icon: '📄', label: w.kind };
     const open = !!ui.expanded[w.id];
@@ -326,6 +373,7 @@
       h('small', { class: 'work-meta', text: (e ? e.name : '') + ' · ' + timeAgo(w.t) }),
       swatches.length ? h('div', { class: 'sw' }, swatches.map((c) => h('i', { style: 'background:' + c, title: c }))) : null,
       (w.images && w.images.length) ? panelGallery(w) : null,
+      (w.emp === 'paul' && w.kind === 'video' && !w.simulated && !w.seed) ? videoGallery(w) : null,
       h('pre', { class: 'work-body', text: w.body }));
     const acts = h('div', { class: 'acts' },
       h('button', { class: 'mini', onclick: () => { ui.expanded[w.id] = !ui.expanded[w.id]; renderBody(); }, text: open ? '▲ Tutup' : '▼ Buka' }),
@@ -581,22 +629,77 @@
 
     /* --- Bhola --- */
     function paneBhola() {
-      const ta = h('textarea', { rows: 10, placeholder: 'Tempel ringkasan brosur, tabel kontribusi/premi, tipe plan, manfaat, syarat & ketentuan, pengecualian, masa tunggu, batas manfaat…' }); ta.value = D.bhola();
-      const cnt = h('small', { class: 'hint' }); const upd = () => { cnt.textContent = ta.value.length.toLocaleString('id-ID') + ' / ' + D.LIM.bholaStore.toLocaleString('id-ID') + ' karakter (' + D.LIM.bholaPrompt.toLocaleString('id-ID') + ' pertama dikirim ke Bhola tiap permintaan)'; }; ta.addEventListener('input', upd); upd();
-      const st = statusEl();
-      const up = fileInput('.txt,.md,.csv,.tsv,.xlsx,.xls,.pdf', async (f) => {
-        say(st, true, 'Membaca ' + f.name + '…');
-        try { const t = await D.importLibraryFile(f); ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + '=== ' + f.name + ' ===\n' + t.trim(); upd(); say(st, true, f.name + ' ditambahkan (' + t.length.toLocaleString('id-ID') + ' karakter). Tap Simpan.'); }
-        catch (e) { say(st, false, e.message); }
-      });
-      return h('div', { class: 'dt-pane' },
-        h('p', { class: 'hint', text: 'Pustaka produk Prudential Syariah — jadi rujukan Bhola bersama pencarian web resmi prudentialsyariah.co.id. File dibaca di browser; teksnya disimpan di perangkat ini. PDF hasil scan (gambar) tidak terbaca.' }),
-        h('label', { class: 'f' }, h('span', { text: 'Unggah TXT / MD / CSV / XLS / XLSX / PDF' }), up), ta, cnt,
-        h('div', { class: 'row' },
-          h('button', { class: 'primary', type: 'button', text: 'Simpan', onclick: () => { const ok = D.setBhola(ta.value, 'manual'); say(st, ok, ok ? 'Pustaka Bhola tersimpan.' : 'Gagal menyimpan (penyimpanan perangkat penuh?).'); } }),
-          h('button', { class: 'primary ghost', type: 'button', text: 'Kosongkan', onclick: () => { ta.value = ''; D.setBhola('', ''); upd(); say(st, true, 'Pustaka dikosongkan.'); } })), st);
+      const st = statusEl(), listEl = h('div', { class: 'lib-list' }), cnt = h('small', { class: 'hint' }), sel = new Set(), open = new Set();
+      let files = D.libFiles();
+      const kb = (n) => n >= 1000 ? Math.round(n / 1000).toLocaleString('id-ID') + ' rb' : n + '';
+      const total = () => files.reduce((n, f) => n + f.text.length, 0);
+      const key = (f) => f.name;
+      const persist = () => { const ok = D.setLibFiles(files); if (!ok) say(st, false, 'Gagal menyimpan (penyimpanan perangkat penuh?).'); return ok; };
+      const draw = () => {
+        const folders = {}; files.forEach((f) => { (folders[f.folder] = folders[f.folder] || []).push(f); });
+        cnt.textContent = files.length + ' file · ' + total().toLocaleString('id-ID') + ' / ' + D.LIM.bholaStore.toLocaleString('id-ID') + ' karakter';
+        delBtn.textContent = '🗑 Hapus terpilih' + (sel.size ? ' (' + sel.size + ')' : ''); delBtn.disabled = !sel.size;
+        allBtn.textContent = sel.size && sel.size === files.length ? 'Batal pilih' : 'Pilih semua';
+        if (!files.length) { listEl.replaceChildren(h('p', { class: 'hint', text: 'Belum ada file. Unggah file atau folder di bawah.' })); return; }
+        const fileRow = (f, nested) => {
+          const cb = h('input', { type: 'checkbox', 'aria-label': 'Pilih ' + f.base }); cb.checked = sel.has(key(f));
+          cb.addEventListener('change', () => { cb.checked ? sel.add(key(f)) : sel.delete(key(f)); draw(); });
+          const isOpen = open.has(key(f));
+          const row = h('div', { class: 'lib-row' + (nested ? ' nested' : '') },
+            h('label', { class: 'lib-chk' }, cb),
+            h('div', { class: 'lib-name', onclick: () => { isOpen ? open.delete(key(f)) : open.add(key(f)); draw(); } }, h('b', { text: (f.manual ? '✎ ' : '📄 ') + f.base }), h('small', { text: kb(f.text.length) + ' karakter' + (isOpen ? ' · tap untuk tutup' : ' · tap untuk lihat isi') })));
+          return isOpen ? h('div', null, row, h('pre', { class: 'lib-pre', text: f.text.slice(0, 1500) + (f.text.length > 1500 ? '\n… (' + (f.text.length - 1500).toLocaleString('id-ID') + ' karakter lagi)' : '') })) : row;
+        };
+        const nodes = [];
+        Object.keys(folders).sort((x, y) => (x === '') - (y === '') || x.localeCompare(y)).forEach((fo) => {
+          if (fo === '') { folders[fo].forEach((f) => nodes.push(fileRow(f, false))); return; }
+          const kids = folders[fo], all = kids.every((f) => sel.has(key(f)));
+          const cb = h('input', { type: 'checkbox', 'aria-label': 'Pilih folder ' + fo }); cb.checked = all;
+          cb.addEventListener('change', () => { kids.forEach((f) => cb.checked ? sel.add(key(f)) : sel.delete(key(f))); draw(); });
+          nodes.push(h('div', { class: 'lib-row folder' }, h('label', { class: 'lib-chk' }, cb), h('div', { class: 'lib-name' }, h('b', { text: '📁 ' + fo }), h('small', { text: kids.length + ' file · ' + kb(kids.reduce((n, f) => n + f.text.length, 0)) + ' karakter' }))));
+          kids.forEach((f) => nodes.push(fileRow(f, true)));
+        });
+        listEl.replaceChildren(...nodes);
+      };
+      const delBtn = h('button', { class: 'primary ghost danger', type: 'button', onclick: () => {
+        if (!sel.size) return;
+        const n = sel.size; if (!confirm('Hapus ' + n + ' file dari pustaka Bhola? Tidak bisa dibatalkan.')) return;
+        files = files.filter((f) => !sel.has(key(f))); sel.clear(); open.clear();
+        if (persist()) say(st, true, n + ' file dihapus.'); draw();
+      } });
+      const allBtn = h('button', { class: 'primary ghost', type: 'button', onclick: () => { if (sel.size && sel.size === files.length) sel.clear(); else files.forEach((f) => sel.add(key(f))); draw(); } });
+      const addFiles = async (list) => {
+        const arr = Array.from(list || []); if (!arr.length) return;
+        let ok = 0, skip = [];
+        for (const f of arr) {
+          const nm = (f.webkitRelativePath || f.name);
+          if (!/\.(txt|md|csv|tsv|xlsx|xls|pdf)$/i.test(nm)) { skip.push(nm); continue; }
+          say(st, true, 'Membaca ' + nm + '… (' + (ok + skip.length + 1) + '/' + arr.length + ')');
+          try {
+            const t = (await D.importLibraryFile(f)).trim();
+            if (total() + t.length > D.LIM.bholaStore) { skip.push(nm + ' (melebihi batas ' + D.LIM.bholaStore.toLocaleString('id-ID') + ' karakter)'); continue; }
+            files = files.filter((x) => x.name !== nm); files.push({ name: nm, folder: nm.lastIndexOf('/') > 0 ? nm.slice(0, nm.lastIndexOf('/')) : '', base: nm.slice(nm.lastIndexOf('/') + 1), text: t }); ok++;
+          } catch (e) { skip.push(nm + ' (' + e.message + ')'); }
+        }
+        if (ok) persist(); draw();
+        say(st, !skip.length, ok + ' file ditambahkan dan tersimpan.' + (skip.length ? ' Dilewati: ' + skip.join('; ') : ''));
+      };
+      const mk = (folder) => { const i = h('input', { type: 'file', multiple: true, accept: folder ? '' : '.txt,.md,.csv,.tsv,.xlsx,.xls,.pdf' }); if (folder) { i.setAttribute('webkitdirectory', ''); i.setAttribute('directory', ''); } i.style.display = 'none'; i.addEventListener('change', async () => { const l = Array.from(i.files || []); i.value = ''; await addFiles(l); }); return i; };
+      const fIn = mk(false), dIn = mk(true);
+      const ta = h('textarea', { rows: 4, placeholder: 'Tempel teks (ringkasan brosur, syarat & ketentuan, …) lalu tap "Tambah teks".' });
+      const pane = h('div', { class: 'dt-pane' },
+        h('p', { class: 'hint', text: 'Pustaka produk Prudential Syariah — rujukan Bhola bersama pencarian web resmi prudentialsyariah.co.id. File dibaca di browser; teksnya disimpan di perangkat ini. PDF hasil scan (gambar) tidak terbaca.' }),
+        h('div', { class: 'row wrap' }, h('button', { class: 'primary', type: 'button', text: '📄 Unggah file', onclick: () => fIn.click() }), h('button', { class: 'primary ghost', type: 'button', text: '📁 Unggah folder', onclick: () => dIn.click() }), fIn, dIn),
+        h('div', { class: 'row wrap' }, allBtn, delBtn), listEl, cnt,
+        h('details', { class: 'lib-manual' }, h('summary', { text: '✎ Tambah teks manual' }), ta,
+          h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: 'Tambah teks', onclick: () => {
+            const t = ta.value.trim(); if (!t) return;
+            if (total() + t.length > D.LIM.bholaStore) { say(st, false, 'Melebihi batas penyimpanan.'); return; }
+            const m = files.find((x) => x.manual); if (m) m.text += '\n\n' + t; else files.unshift({ name: '(teks manual)', folder: '', base: '(teks manual)', text: t, manual: true });
+            ta.value = ''; if (persist()) say(st, true, 'Teks ditambahkan dan tersimpan.'); draw();
+          } }))), st);
+      draw(); return pane;
     }
-
     /* --- Adit --- */
     function paneAdit() {
       const st = statusEl(), sum = h('div', { class: 'hint' }), tbody = h('tbody'), csvTa = h('textarea', { rows: 4, placeholder: 'nama,no_polis,jatuh_tempo,produk,premi\nBudi Santoso,PSY-2026-00123,2026-12-15,Proteksi Jiwa Syariah,Rp 450.000 / bulan' });

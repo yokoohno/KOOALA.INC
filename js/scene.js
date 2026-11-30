@@ -745,9 +745,9 @@
     if (dual) {                                                  // Paul: 2 iMac miring sedikit ke dalam
       makeMonitor(g, 1.8, 1.12, owner, 0.32, lc - 1.05, 0.1, true);       // 2 × iMac
       makeMonitor(g, 1.8, 1.12, owner, -0.32, lc + 1.05, 0.1, true);
-    } else if (e.look === 'mili') makeLaptop(g, owner, lc, 0.1);                  // Mili: MacBook Pro (keyboard & trackpad menyatu)
+    } else if (e.look === 'mili' || e.look === 'lennon') makeLaptop(g, owner, lc, 0.1);  // Mili & Lennon: MacBook Pro (keyboard & trackpad menyatu)
     else makeMonitor(g, 2.2, 1.3, owner, 0, lc, 0.1);
-    if (e.look !== 'mili') {
+    if (e.look !== 'mili' && e.look !== 'lennon') {
       box(g, 1.7, 0.07, 0.55, lc, DESK_Y + 0.035, 0.92, '#f4f4f8');             // keyboard
       box(g, 0.3, 0.06, 0.45, lc + dir * 1.3, DESK_Y + 0.03, 0.9, '#f4f4f8');   // mouse
     }
