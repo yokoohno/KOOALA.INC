@@ -17,7 +17,7 @@
  *   DB (binding D1)
  *   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (secret) + VAPID_SUBJECT (var, mis. mailto:anda@email.com)   → push
  *   GOOGLE_SERVICE_ACCOUNT (secret, isi file JSON service account)                                    → Google Sheets
- *   Opsional: RATE_PER_MIN (default 30), DAILY_LIMIT (default 800), REMIND_DAYS (default 2)
+ *   Opsional: RATE_PER_MIN (default 30), DAILY_LIMIT (default 800), REMIND_DAYS (default 2), VIDEO_DAILY_LIMIT (default 4 klip Veo/hari)
  */
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -154,6 +154,49 @@ async function handleGemini(request, env, model) {
   return reply(request, env, j, res.status);
 }
 
+/* ---------- Video Veo (Gemini API). Berbayar → dibatasi VIDEO_DAILY_LIMIT (default 4 klip/hari) ---------- */
+const VEO_API = 'https://generativelanguage.googleapis.com/v1beta/';
+const VEO_MODEL = 'veo-3.1-generate-preview';
+function findVideoUri(o, depth) {                                    // cari video.uri di struktur respons (bentuk respons Veo bisa berbeda antar versi)
+  if (!o || typeof o !== 'object' || (depth || 0) > 8) return '';
+  if (o.video && typeof o.video.uri === 'string') return o.video.uri;
+  for (const k of Object.keys(o)) { const r = findVideoUri(o[k], (depth || 0) + 1); if (r) return r; }
+  return '';
+}
+async function veoStart(request, env) {
+  if (!env.GEMINI_API_KEY) return err(request, env, 'Server belum dikonfigurasi: GEMINI_API_KEY belum diisi di Cloudflare.', 500);
+  let b; try { b = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON yang valid.', 400); }
+  const prompt = String((b && b.prompt) || '').trim().slice(0, 2000);
+  if (prompt.length < 10) return err(request, env, 'Prompt video terlalu pendek.', 400);
+  const aspect = b.aspect === '16:9' ? '16:9' : '9:16';
+  if ((await bump(env, 'veo:' + todayISO(), 90000)) > Number(env.VIDEO_DAILY_LIMIT || 4)) return err(request, env, 'Batas klip video harian tercapai (VIDEO_DAILY_LIMIT). Coba lagi besok.', 429);
+  const res = await fetch(VEO_API + 'models/' + VEO_MODEL + ':predictLongRunning', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify({ instances: [{ prompt }], parameters: { aspectRatio: aspect } }) });
+  const text = await res.text(); let j = null; try { j = JSON.parse(text); } catch (e) { /* noop */ }
+  if (!res.ok || !j || !j.name) return err(request, env, 'Veo menolak permintaan (' + res.status + '): ' + ((j && j.error && j.error.message) || text.slice(0, 200) || 'tanpa pesan') + '. Veo umumnya butuh akun Google AI dengan billing aktif.', res.ok ? 502 : res.status);
+  return reply(request, env, { name: j.name });
+}
+async function veoStatus(request, env) {
+  let b; try { b = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON yang valid.', 400); }
+  const name = String((b && b.name) || '');
+  if (!/^models\/[a-z0-9.\-]+\/operations\/[A-Za-z0-9_\-]+$/i.test(name)) return err(request, env, 'Nama operasi tidak valid.', 400);
+  const res = await fetch(VEO_API + name, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+  const text = await res.text(); let j = null; try { j = JSON.parse(text); } catch (e) { /* noop */ }
+  if (!res.ok || !j) return err(request, env, 'Gagal cek status video (' + res.status + ').', res.ok ? 502 : res.status);
+  if (j.error) return reply(request, env, { done: true, error: j.error.message || 'Veo gagal membuat video.' });
+  if (!j.done) return reply(request, env, { done: false });
+  const uri = findVideoUri(j.response);
+  if (!uri) { const why = ((j.response && j.response.generateVideoResponse && j.response.generateVideoResponse.raiMediaFilteredReasons) || []).join('; '); return reply(request, env, { done: true, error: 'Veo tidak mengembalikan video' + (why ? ' (disaring: ' + why + ')' : '') + '.' }); }
+  return reply(request, env, { done: true, uri });
+}
+async function veoFile(request, env) {
+  let b; try { b = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON yang valid.', 400); }
+  const uri = String((b && b.uri) || '');
+  if (!/^https:\/\/generativelanguage\.googleapis\.com\//.test(uri)) return err(request, env, 'URI video tidak valid.', 400);
+  const res = await fetch(uri, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY }, redirect: 'follow' });
+  if (!res.ok) return err(request, env, 'Gagal mengunduh video (' + res.status + '). Berkas Veo hanya tersimpan sementara di Google.', res.status);
+  return new Response(res.body, { status: 200, headers: Object.assign({ 'content-type': 'video/mp4', 'cache-control': 'no-store' }, cors(request, env)) });
+}
+
 /* ---------- D1: klien & reminder ---------- */
 /* 5 field nasabah: nama, no_polis, jatuh_tempo (YYYY-MM-DD), produk, premi.
    Kolom D1 lama `polis` dipakai ulang sebagai no_polis; kolom `produk` & `premi` ditambahkan otomatis (ALTER TABLE) pada instalasi lama. */
@@ -273,9 +316,17 @@ async function route(request, env) {
 
   const g = /^\/gemini\/([^/:]+):generateContent$/.exec(path);
   if (g && method === 'POST') {
-    if ((await bump(env, 'day:' + todayISO(), 90000)) > Number(env.DAILY_LIMIT || 800)) return err(request, env, 'Batas panggilan AI harian tercapai. Coba lagi besok.', 429);
-    return handleGemini(request, env, decodeURIComponent(g[1]));
+    if ((await bump(env, 'day:' + todayISO(), 90000)) > Number(env.DAILY_LIMIT || 800)) return err(request, env, 'Batas panggilan AI harian internal tercapai. Coba lagi besok.', 429);
+    const modelForLimit = decodeURIComponent(g[1]);
+    const sharedRpm = Math.max(1, Number(env.GEMINI_RPM_LIMIT || 5));
+    const minuteKey = 'gemini-global:' + modelForLimit + ':' + Math.floor(Date.now() / 60000);
+    if ((await bump(env, minuteKey, 120)) > sharedRpm) return err(request, env, 'Batas antrean Gemini bersama tercapai (' + sharedRpm + ' permintaan/menit untuk ' + modelForLimit + '). Tunggu hingga menit berikutnya.', 429);
+    return handleGemini(request, env, modelForLimit);
   }
+
+  if (method === 'POST' && path === '/api/video/start') return veoStart(request, env);
+  if (method === 'POST' && path === '/api/video/status') return veoStatus(request, env);
+  if (method === 'POST' && path === '/api/video/file') return veoFile(request, env);
 
   try {
     if (path === '/api/clients') {

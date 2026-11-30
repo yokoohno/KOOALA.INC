@@ -16,7 +16,7 @@ Kantor virtual 3D bergaya Roblox untuk 4 agen AI: **Lennon** (Ideator), **Ringo*
 - Ketuk karakter → panel **Chat / Task / Hasil**. Label nama + titik status (hijau = bekerja, merah = istirahat/tutup) + ikon aktivitas selalu tampil di atas kepala.
 - **Task**: pilih jenis hasil, (opsional) lampirkan hasil sebelumnya, tekan *Beri Task*. Hasil masuk ke tab **Hasil**. Tombol *Teruskan* memindahkan hasil ke rekan berikutnya (Lennon → Ringo → Paul → George).
 - **Grup** (💬): tag dengan `@lennon`, `@ringo`, `@paul`, `@george`, atau `@all`. Yang di-tag membalas berurutan.
-- **Jam**: pojok kiri atas. Jam kerja 05:00–22:00, istirahat 12:00–12:30 (jam perangkat). Ketuk jam untuk *Simulasi Jam Kerja / Istirahat / Kantor Tutup*.
+- **Jam**: pojok kiri atas. Jam kerja 05:00–00:00, istirahat 30 menit pada 12:30 dan 18:00 (jam perangkat). Ketuk jam untuk *Simulasi Jam Kerja / Istirahat / Kantor Tutup*.
 - Semua data (chat, task, hasil, pengaturan) disimpan di `localStorage` perangkat itu saja, tidak tersinkron antar perangkat.
 
 ## API Settings (⚙)
@@ -87,4 +87,67 @@ Lihat **PANDUAN-CLOUDFLARE.md** (pemasangan Worker, D1, Cron, Push, Google Sheet
 - Kode: `js/scene.js` (cari `GAMING ROOM`, `buildGamingRoom`, `updateGaming`, `SLOT.gaming`, node nav `G_*`).
 
 ## n8n per agen (Lennon & Bhola)
-Lennon dan Bhola punya webhook + token n8n masing-masing (⚙ API). n8n dipakai apa pun preset providernya; bila n8n gagal → balasan SIMULASI berlabel (tanpa memanggil Gemini). Bhola: lihat `PANDUAN-N8N-BHOLA.md`.
+Lennon dan Bhola punya webhook + token n8n masing-masing (⚙ API). n8n dipakai apa pun preset providernya; bila n8n gagal → balasan SIMULASI berlabel (tanpa memanggil Gemini). Bhola: lihat `PANDUAN-N8N-DRIVE.md`.
+
+## Data nasabah (tab Adit) — 5 field
+`nama, no_polis, jatuh_tempo (YYYY-MM-DD, Asia/Jakarta), produk, premi` (mis. `Rp 450.000 / bulan`). Impor CSV/TXT/XLS/XLSX/Google Sheets mengenali alias header ("No. Polis", "Tgl Jatuh Tempo", "Nama Produk", "Premium"…); file lama berkolom `polis/jenis_reminder/catatan` tetap terbaca (polis→no_polis, dua kolom lain diabaikan). Angka premi polos otomatis jadi "Rp 450.000". Tombol "📋 Contoh" memuat 3 baris dummy. Worker: kolom D1 `polis` dipakai sebagai no_polis, kolom `produk` & `premi` ditambahkan otomatis saat sinkron pertama.
+
+## Update scene (v28)
+Tanaman hias warna-warni pindah ke sudut lounge; sekat lounge setinggi sekat Gaming Room (3.2); 5 lampu tambahan + cahaya pengisi malam; 2 poster game orisinal bergaya pixel-art di dinding Gaming Room ("PIXEL QUEST", "NEON DRIVE"); semua kursi (meja kerja & meeting) memakai model kursi gaming dengan aksen warna agen; label nama & scoreboard biliar berlatar putih 50% transparan.
+
+## Update scene (v29)
+Semua kursi hitam/abu-abu; meja kecil di lounge dihapus; dua poster Gaming Room kini saling berhadapan (dinding TV ↔ sekat rendah di seberangnya).
+
+(v30) Poster Gaming Room dipindah ke dinding samping kiri & kanan (saling berhadapan, z=15.6, tengah tinggi); abu-abu kursi sedikit lebih gelap.
+
+(v31) Poster di tengah dinding; puncak kursi gaming setinggi tengah kepala agen (y≈2.8).
+
+## Paul: output gambar & video (v32)
+- **Gambar komik**: task Paul (jenis komik) otomatis membuat gambar tiap panel (`gemini-2.5-flash-image`, 4:5, referensi Mili bila diunggah). Kini jalan juga lewat preset **Gemini via Cloudflare Worker** (batas output gambar dinaikkan; sebelumnya bisa gagal karena batas token default Worker).
+- **Video**: di hasil Paul jenis video, tiap *Shot* punya tombol **🎬 Buat video** → klip 8 detik vertikal 9:16 memakai Veo 3.1 (`veo-3.1-generate-preview`) lewat Worker. **Berbayar**: wajib centang izin API berbayar di ⚙ API + konfirmasi setiap klik. Batas Worker `VIDEO_DAILY_LIMIT` (default 4 klip/hari).
+- Video di-download dari Worker sebagai mp4 (tombol ⬇). Berkas Veo di sisi Google hanya tersimpan sementara; bila aplikasi dibuka ulang, tekan **▶ Muat video** (selama masih tersedia).
+- **Worker wajib di-deploy ulang** (endpoint baru `/api/video/start|status|file`). Tidak ada perubahan secret.
+
+## Paul: satu task = satu output (v33)
+Aturan STRICT SINGLE-OUTPUT: komik → hanya panel/gambar (`outputType: comic_image`), video → hanya shot list/klip (`outputType: video`); tidak pernah keduanya untuk cerita yang sama. Instruksi Bos menentukan format (kata komik/comic/panel/strip vs video/reels/klip/animasi/shot); jika tak jelas atau kedua kata muncul tanpa instruksi, task dikerjakan sebagai **komik saja** dan ditandai "CATATAN FORMAT … 1 format saja". Format lain hanya lewat task baru. Prompt Paul juga melarang menyertakan format lain.
+
+## Meeting bertimer, badge Mili, Hasil per agen (v34)
+- **Meeting + durasi**: ketik mis. `meeting 2 menit`, `meeting 30 detik`, `meeting 2` (tanpa satuan = menit), `5 menit meeting` (maks 4 jam; "meeting jam 3" dianggap jadwal, bukan durasi). `meetingEndTime = Date.now() + durasi`; pengecekan tiap 1 detik membandingkan `Date.now() >= meetingEndTime` (jam perangkat), lalu agen otomatis kembali ke meja & status kembali "Bekerja". Selama meeting status agen "Meeting". Tanpa durasi: tetap sampai "bubar". "bubar"/"selesai meeting" membatalkan timer.
+- **Badge Mili**: `⚠️ Ada N orang yang jatuh tempo` (N dinamis; 0 → badge nama biasa). Saat N>0 badge blink pelan (periode 2 dtk, opacity 1↔0.35) + glow oranye di garis tepi.
+- **Hasil**: kategori (chip) kini hanya jenis milik agen itu (Adit → Client; Paul → Comic & Video; dst). Mode "Semua tim" hanya menampilkan jenis yang ada hasilnya.
+
+## Meja Paul (v35)
+Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tipis, dagu perak, kamera kecil, kaki datar + leher. Sengaja tanpa logo/merek.
+
+## iMac berlogo + MacBook Mili (v36)
+- iMac Paul: logo lingkaran "pacman" kecil di dagu dan lebih besar di punggung bodi.
+- PC Mili diganti **MacBook Pro** (bodi space-gray, keyboard + trackpad menyatu, layar condong, logo pacman besar di punggung layar). Keyboard/mouse terpisah dihilangkan untuk Mili.
+- Logo = bentuk generik buatan sendiri, bukan logo merek.
+
+## Bhola: pustaka tabel (CSV tarif) dibaca per baris (v37)
+- Masalah: pustaka dipilih per kemiripan kata → untuk CSV tarif, potongan awal tabel (Bronze A usia 1–21) selalu menang, jadi "Bronze B usia 27" tak pernah terkirim ke Bhola. Selain itu batas simpan 150.000 karakter memotong file besar (PWM_PREMI_2026.csv ±170.000 karakter; bagian akhir hilang).
+- Perbaikan: CSV dengan header + ≥30 baris dikenali sebagai **tabel**. Pertanyaan dicocokkan per kolom (plan, usia — termasuk "27thn" —, gender, own risk, produk/singkatan "pwm") dan hanya baris yang cocok dikirim, plus daftar kolom. Faktor yang tak ada di kolom (mis. merokok) dilaporkan apa adanya, tidak dikarang. Pertanyaan lanjutan pendek ("kalau wanita?") memakai 2 pesan Bos sebelumnya.
+- Batas simpan pustaka dinaikkan ke 400.000 karakter. **Unggah ulang file CSV** di 📂 Data Tim → Bhola agar versi lengkap tersimpan.
+
+## v38
+- **Data Tim → Bhola** kini berupa daftar file (bukan isi teks). Tiap file punya kotak centang; folder bisa dicentang sekaligus; tombol "Pilih semua" dan "Hapus terpilih" (dengan konfirmasi). Tap nama file untuk melihat cuplikan isi.
+- Unggah **banyak file** sekaligus atau satu **folder** (📁 Unggah folder; file TXT/MD/CSV/TSV/XLS/XLSX/PDF di dalamnya dibaca, lainnya dilewati). Perubahan langsung tersimpan.
+- Teks lama otomatis terbaca sebagai daftar file lewat penanda `=== nama ===`; teks tanpa penanda tampil sebagai "(teks manual)".
+- PC Lennon diganti MacBook Pro (sama seperti Mili).
+
+## v39
+- Perbaikan: tombol **Hapus terpilih** tidak bereaksi karena `confirm()` bawaan browser diblokir di dalam halaman aplikasi. Diganti konfirmasi dua ketukan di halaman (tap → "Yakin hapus N file? Tap lagi" → tap lagi dalam 6 detik). Tombol "🎬 Buat video" (Veo) memakai pola yang sama.
+
+## v40
+- **Data Tim → Adit** kini sama seperti Bhola: daftar file/folder (📄 Unggah file banyak sekaligus, 📁 Unggah folder), kotak centang file & folder, Pilih semua, 🗑 Hapus terpilih (dua ketukan), tap nama file untuk melihat 5 baris pertama. Tiap baris nasabah menyimpan file asalnya; menghapus file menghapus barisnya. Tabel edit, Google Sheets, dan tempel CSV dipindah ke bagian "✎ Edit tabel…". Batas baris 2000 → 5000.
+- **Sumber/tautan** pada balasan (chat & Hasil) tampil miring, lebih kecil, abu-abu, dan bisa diketuk — termasuk `(https://…?utm_source=openai)` dan blok "Sumber …:".
+- Webhook n8n: riwayat dipangkas ke 6 pesan terakhir × 600 karakter.
+- Baru: `PANDUAN-N8N-HEMAT-TOKEN.md` (arsitektur filter-sebelum-LLM, system prompt hemat token, pengaturan n8n, checklist biaya).
+
+## v41
+- **Adit: pencarian nasabah sesuai aturan Bos.** Sebelum dikirim ke model, baris difilter di aplikasi: nama dicocokkan parsial (tak peka huruf besar/kecil), produk harus sama persis (PRULINK ≠ PRULINK GEN; PRUCERAH, PWM, PTC dst.), nama + produk dipakai bersamaan, semua polis atas satu nama ikut tampil, urut jatuh tempo terdekat. Pertanyaan lanjutan singkat ("prucerah nya?") memakai nama dari pesan Bos sebelumnya. Bila tidak ada yang cocok, Adit diperintah menjawab "Tidak ada data … di spreadsheet." tanpa menampilkan nasabah lain. Aturan + format jawaban (Nama/Nomor polis/Produk/Premi/Jatuh tempo, jumlah di awal, tawaran draf pesan) ditambahkan ke persona Adit.
+
+## v42
+- **Jam kantor baru:** kerja 05:00–00:00 (tutup pukul 00:00 tengah malam, buka lagi 05:00). Istirahat 30 menit pada 12:30–13:00 dan 18:00–18:30 (jam perangkat). Menu simulasi (Otomatis / Jam Kerja / Istirahat / Kantor Tutup) dan konteks waktu AI ikut diperbarui.
+- **Panel chat:** keempat sudut panel membulat (kartu melayang dengan margin 8 px; input dan tombol kirim sama tinggi 46 px). Menu **⋯** di header chat: **🧹 Bersihkan Layar** (tampilan dikosongkan, memori AI tetap) dan **🔄 Reset Memori (Topik Baru)** (layar + memori kosong; sesi n8n diganti). Keduanya konfirmasi dua ketukan dan menampilkan empty state. Pesan tidak dihapus dari penyimpanan; hanya disembunyikan / dikeluarkan dari konteks AI.
+- **Tautan:** `([teks](url))` kini jadi tautan rapi (miring, kecil, bisa diketuk); URL panjang dipersingkat tampilannya; blok "Sumber" punya garis pemisah. Jarak antar-bubble dan tombol aksi dilonggarkan.
