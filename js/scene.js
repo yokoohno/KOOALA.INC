@@ -258,10 +258,10 @@
 
     // jendela (hanya di tempat yang bebas dari rak/mesin kopi di depannya)
     const WMID = (GLASS_X1 + GLASS_X2) / 2;                                // dua jendela dipusatkan di antara kedua sekat kaca (jarak bersih kiri = kanan ≈ 4.3)
-    [WMID - 3.0, WMID + 3.0].forEach((x) => windowAt(back, x, 5.6, 4.6, 3.8));
+    // dua jendela tengah dihapus: papan logo kooala.inc pindah ke tempat itu (tinggi papan tetap)
     windowAt(left, -(-4.2 - CZ), 5.0, 4.6, 3.8);                          // lounge (di atas sandaran sofa)
     windowAt(right, MEET.z - CZ, 5.0, 4.6, 3.8);                          // area diskusi
-    buildLogo(right, ((-1.0 + (ROOM.z1 - 1.5)) / 2) - CZ, 7.78 - 3.3 * LOGO_SCALE / 2);   // dinding kanan: di tengah antara dua tanaman (z −1 dan 11.5), sisi atas sejajar bingkai jendela
+    buildLogo(back, WMID, 7.78 - 3.3 * LOGO_SCALE / 2);                    // papan logo di dinding belakang, di tengah antara dua sekat kaca (sisi atas sama seperti sebelumnya)
     buildKanban(back, 15.8, 4.9);                                         // papan tugas = "whiteboard" area diskusi
     buildCueRack(left, -(TBL.z - CZ));                                    // rak tongkat biliar di dinding kiri, sejajar meja biliar
 
@@ -625,8 +625,9 @@
       box(null, 1.5 * s, 1.0 * s, 1.5 * s, x, 3.0 * s, z, '#4fcf80');
       box(null, 1.0 * s, 0.9 * s, 1.0 * s, x + 0.2 * s, 3.9 * s, z - 0.1 * s, '#6fe09a');
     }
-    flowerPlant(ROOM.x0 + 1.0, ROOM.z0 + 1.0, 1);                                            // tanaman hias warna-warni pindah ke sudut bekas tanaman hijau (lounge)
-    plant(ROOM.x1 - 1.2, ROOM.z1 - 1.5, 1); floorLamp(ROOM.x1 - 1.2, -1.0, -0.9);   // lampu berdiri menggantikan pohon di dinding kanan (z −1, antara jendela & papan logo)
+    // semua tanaman dihapus (flowerPlant/plant tidak dipanggil lagi)
+    //                                            // tanaman hias warna-warni pindah ke sudut bekas tanaman hijau (lounge)
+    floorLamp(ROOM.x1 - 1.2, -1.0, -0.9);   // lampu berdiri menggantikan pohon di dinding kanan (z −1, antara jendela & papan logo)
   }
   /* meja diskusi bundar (kayu terang) + 4 kursi abu-abu menghadap meja */
   function meetingSet() {
@@ -907,15 +908,22 @@
   /* detail pakaian di depan torso (z+ = depan). Mili tetap memakai desain blazer di bawah. */
   function outfit(body, e) {
     const F = 0.53, tilt = (w, h, d, x, y, z, col, rz) => { const m = box(body, w, h, d, x, y, z, col, { cast: false }); m.rotation.z = rz; return m; };
-    if (e.look === 'lennon') {                                   // jaket kulit motor hitam ala Ramones: kaus putih, lapel segitiga lebar, resleting miring perak
-      box(body, 0.72, 1.55, 0.05, 0, 1.22, F - 0.02, e.tee, { cast: false });
-      tilt(0.3, 1.0, 0.07, -0.5, 1.5, F, '#0b0c0f', 0.42); tilt(0.3, 1.0, 0.07, 0.5, 1.5, F, '#0b0c0f', -0.42);     // lapel kiri/kanan (segitiga)
-      tilt(0.5, 0.18, 0.07, -0.55, 1.92, F, '#0b0c0f', 0.5); tilt(0.5, 0.18, 0.07, 0.55, 1.92, F, '#0b0c0f', -0.5);   // ujung lapel melebar ke bahu
-      box(body, 0.7, 0.2, 1.06, -0.62, 2.03, 0, '#0b0c0f', { cast: false }); box(body, 0.7, 0.2, 1.06, 0.62, 2.03, 0, '#0b0c0f', { cast: false });   // kerah lebar
-      tilt(0.08, 1.45, 0.06, 0.42, 0.78, F + 0.02, '#cfd4de', -0.2);                                                     // resleting miring perak
-      box(body, 0.16, 0.16, 0.07, 0.3, 1.45, F + 0.02, '#e3e6ee', { cast: false });                                       // kepala resleting
-      [[-0.62, 1.78], [0.62, 1.78], [-0.78, 1.55], [0.78, 1.55]].forEach((q) => box(body, 0.1, 0.1, 0.07, q[0], q[1], F + 0.03, '#d7dbe4', { cast: false }));   // paku perak
-      box(body, 0.42, 0.12, 0.07, -0.55, 0.58, F, '#cfd4de', { cast: false });                                            // aksen saku miring
+    const ghostMat = new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });   // list kantong: putih transparan 50% → menyatu dengan kain
+    const ghost = (w, h, d, x, y, z, rz) => { const m = box(body, w, h, d, x, y, z, '#ffffff', { mat: ghostMat, cast: false, recv: false }); if (rz) m.rotation.z = rz; m.renderOrder = 2; return m; };
+    if (e.look === 'lennon') {                                   // jaket kulit motor hitam ala Ramones — proporsi selaras jaket agen lain: kaus putih di tengah, lapel ramping, kerah, ban pinggang, resleting miring
+      const lk = '#0b0c0f', lk2 = '#16181e';
+      box(body, 0.6, 1.62, 0.05, 0, 1.15, F - 0.02, e.tee, { cast: false });                                              // kaus putih (celah jaket)
+      box(body, 0.14, 1.8, 0.06, -0.42, 1.05, F, lk2, { cast: false }); box(body, 0.14, 1.8, 0.06, 0.42, 1.05, F, lk2, { cast: false });   // tepi depan jaket (lebih terang sedikit → terbaca)
+      tilt(0.24, 0.92, 0.07, -0.5, 1.5, F + 0.01, lk, 0.4); tilt(0.24, 0.92, 0.07, 0.5, 1.5, F + 0.01, lk, -0.4);         // lapel ramping (miring ke bahu)
+      box(body, 0.5, 0.2, 1.05, -0.58, 2.03, 0, lk, { cast: false }); box(body, 0.5, 0.2, 1.05, 0.58, 2.03, 0, lk, { cast: false });   // kerah (ukuran sama dengan jaket lain)
+      box(body, 2.04, 0.14, 1.04, 0, 0.07, 0, lk2, { cast: false });                                                      // ban pinggang jaket
+      tilt(0.05, 1.45, 0.05, 0.3, 0.92, F + 0.03, '#cfd4de', -0.2);                                                        // resleting miring perak
+      box(body, 0.11, 0.13, 0.06, 0.27, 1.56, F + 0.04, '#e3e6ee', { cast: false });                                       // kepala resleting
+      [[0.7, 1.8], [0.8, 1.6]].forEach((q) => box(body, 0.08, 0.08, 0.06, q[0], q[1], F + 0.05, '#d7dbe4', { cast: false }));   // paku perak di lapel
+      [-1, 1].forEach((sd) => {                                                                                            // saku pinggul miring
+        const pk = tilt(0.5, 0.42, 0.05, sd * 0.72, 0.62, F, lk2, sd * -0.16); pk.castShadow = false;
+        ghost(0.5, 0.07, 0.07, sd * 0.72, 0.8, F + 0.03, sd * -0.16);                                                      // list/zip saku: putih 50%
+      });
     } else if (e.look === 'ringo') {                             // cardigan merah terbuka + kaus putih + kancing
       box(body, 0.8, 1.7, 0.05, 0, 1.1, F - 0.02, e.tee, { cast: false });
       box(body, 0.2, 1.8, 0.06, -0.5, 1.05, F, '#a82f38', { cast: false }); box(body, 0.2, 1.8, 0.06, 0.5, 1.05, F, '#a82f38', { cast: false });   // lis depan cardigan
@@ -936,7 +944,7 @@
       tilt(0.28, 0.7, 0.07, -0.42, 1.68, F, dk, 0.4); tilt(0.28, 0.7, 0.07, 0.42, 1.68, F, dk, -0.4);                                                 // ujung kerah
       [-1, 1].forEach((sd) => {
         box(body, 0.46, 0.4, 0.06, sd * 0.72, 1.4, F, dk, { cast: false });                                                                           // saku dada
-        box(body, 0.46, 0.1, 0.08, sd * 0.72, 1.6, F + 0.01, st, { cast: false });                                                                    // flap saku (jahitan)
+        ghost(0.46, 0.1, 0.08, sd * 0.72, 1.6, F + 0.01);                                                                                 // list/flap saku: putih transparan 50%
         box(body, 0.09, 0.09, 0.08, sd * 0.72, 1.5, F + 0.04, '#d7dbe4', { cast: false });                                                            // kancing saku
       });
       box(body, 2.04, 0.14, 1.04, 0, 0.07, 0, dk, { cast: false });                                                                                   // pinggang jaket
