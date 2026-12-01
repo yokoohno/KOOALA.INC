@@ -9,8 +9,8 @@ compatibility_date = "2025-01-01"
 region = "gcp:us-east4"
 
 [vars]
-ALLOWED_ORIGIN = "https://USERNAME.github.io"
-VAPID_SUBJECT = "mailto:EMAIL_ANDA@example.com"
+ALLOWED_ORIGIN = "https://yokoohno.github.io"
+VAPID_SUBJECT = "mailto:kooala.inc@gmail.com"
 
 # Cron harian 00:00 UTC = 07:00 WIB
 [triggers]
@@ -20,4 +20,4 @@ crons = ["0 0 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "kooala-office-db"
-database_id = "ISI_DATABASE_ID"
+database_id = "143d7ada-812f-4c10-876b-f535ad3c88ce"
