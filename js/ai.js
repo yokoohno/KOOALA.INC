@@ -355,36 +355,42 @@
     return r.text + '\n\nSumber Referensi Google Search:\n' + src.map((x, i) => (i + 1) + '. ' + x.title + ' — ' + x.uri).join('\n');
   }
 
-  /* gambar panel komik: gemini-2.5-flash-image (+ 1 gambar referensi Mili bila ada). Mengembalikan data URL. */
-  const IMAGE_MODEL = 'gemini-2.5-flash-image';
-  function dataUrlParts(u) { const m = /^data:([^;,]+);base64,(.+)$/s.exec(u || ''); return m ? { mime: m[1], data: m[2] } : null; }
+  /* Gambar panel komik lewat Cloudflare Workers AI (FLUX.1 schnell) via Worker: POST /api/image.
+     FLUX hanya teks→gambar: foto referensi tidak dipakai, Mili dideskripsikan lewat kata-kata; teks dialog TIDAK digambar (rawan typo),
+     tempel dialog belakangan saat menyusun komik. */
+  const IMG_STYLE = 'Single comic panel illustration, flat pastel cartoon style, cheerful and soft pastel colors, clean bold outlines, tidy simple composition, portrait 4:5 framing, friendly Indonesian office/insurance setting. ' +
+    'Main character Mili: a young woman with black cat-eye glasses and wavy brown hair. ' +
+    'ABSOLUTELY NO text, NO letters, NO words, NO speech balloons, NO captions, NO signs, NO watermark anywhere in the image.';
+  function imagePrompt(promptText) {
+    let t = String(promptText || '').replace(/["“”‘’]([^"“”‘’]{1,300})["“”‘’]/g, ' ')          // buang kutipan dialog
+      .replace(/\b(dialog(?:ue)?|balon|teks|caption|narasi)\s*[:：][^\n]*/gi, ' ')
+      .replace(/[#*_>|`]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return (IMG_STYLE + ' SCENE (describe visually, no text): ' + t).slice(0, 2000);
+  }
   async function generatePanelImage(promptText, refDataUrl, signal) {
     const cfg = effective();
-    if (cfg.type !== 'gemini') throw new AIError('config', 'Pembuat gambar memakai Google AI Studio: pilih preset Gemini di ⚙ API.');
-    const why = notReadyReason(); if (why) throw new AIError('config', why);
-    const ref = dataUrlParts(refDataUrl);
-    const instr = 'Buat SATU panel komik ilustrasi gaya kartun flat pastel ceria khas @kooala.inc, rasio 4:5 portrait, warna lembut, garis bersih, komposisi rapi.' +
-      (ref ? ' Gambar terlampir adalah REFERENSI karakter Mili: pertahankan wajah, kacamata cat-eye hitam, dan rambut cokelat bergelombang agar KONSISTEN dengan referensi (ikuti Varian A/B pada deskripsi bila disebut).'
-           : ' Karakter utama: Mili, wanita berkacamata cat-eye hitam dengan rambut cokelat bergelombang (ikuti Varian A/B pada deskripsi bila disebut).') +
-      ' Tulis teks balon dialog dalam bahasa Indonesia yang rapi, jelas terbaca, dan TANPA typo — salin teks dialog persis seperti tertulis pada deskripsi panel; jangan menambah teks lain.' +
-      '\n\nDESKRIPSI PANEL:\n' + String(promptText || '').slice(0, 3000);
-    const parts = [{ text: instr }];
-    if (ref) parts.push({ inlineData: { mimeType: ref.mime, data: ref.data } });
+    if (!cfg.proxy) throw new AIError('config', 'Pembuat gambar lewat Cloudflare Worker: pilih preset "Gemini via Cloudflare Worker" di ⚙ API.');
+    if (!KO.proxy.base()) throw new AIError('config', 'URL Worker belum diisi di ⚙ API.');
+    if (!KO.proxy.pin()) throw new AIError('config', 'PIN Kantor belum diisi. Tap tombol 🔑 PIN di atas.');
+    const prompt = imagePrompt(promptText);                                  // refDataUrl sengaja diabaikan (FLUX schnell tanpa gambar referensi)
     return gated(async () => {
-    const to = withTimeout(120000, signal);
-    try {
-      const res = await gfetch(cfg, geminiUrl(cfg, IMAGE_MODEL), {
-        method: 'POST', signal: to.signal, headers: geminiHeaders(cfg),
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], maxOutputTokens: 8192, imageConfig: { aspectRatio: '4:5' } } })
-      });
-      const raw = await res.text();
-      if (!res.ok) throw geminiFail(cfg, res, raw);
-      let j; try { j = JSON.parse(raw); } catch (e) { throw new AIError('parse', 'Balasan Gemini bukan JSON yang valid.'); }
-      const c = j.candidates && j.candidates[0];
-      const img = ((c && c.content && c.content.parts) || []).map((p) => p.inlineData || p.inline_data).find((d) => d && d.data);
-      if (!img) throw new AIError('empty', 'Gemini tidak mengembalikan gambar' + ((c && c.finishReason) || (j.promptFeedback && j.promptFeedback.blockReason) ? ' (' + ((c && c.finishReason) || j.promptFeedback.blockReason) + ')' : '') + '. Coba ↻ Ulang atau ubah deskripsi panel.');
-      return 'data:' + (img.mimeType || img.mime_type || 'image/png') + ';base64,' + img.data;
-    } finally { to.done(); }
+      const to = withTimeout(90000, signal);
+      try {
+        let res;
+        try { res = await fetch(KO.proxy.base() + '/api/image', { method: 'POST', signal: to.signal, headers: KO.proxy.headers({ 'content-type': 'application/json' }), body: JSON.stringify({ prompt, steps: 4 }) }); }
+        catch (e) { if (e && e.name === 'AbortError') throw e; throw new AIError('network', 'Tidak bisa menghubungi Worker. Periksa URL Worker, internet, dan apakah worker.js terbaru sudah di-deploy.'); }
+        const raw = await res.text();
+        let j = null; try { j = JSON.parse(raw); } catch (e) { /* noop */ }
+        if (res.status === 401) { if (KO.ui && KO.ui.toast) KO.ui.toast('🔑 ' + KO.proxy.pinMessage); throw new AIError('pin', KO.proxy.pinMessage); }
+        if (res.status === 404) throw new AIError('config', 'Worker belum punya /api/image. Deploy ulang worker.js terbaru (wrangler deploy).');
+        if (!res.ok) {
+          const msg = (j && (j.error && (j.error.message || j.error))) || ('HTTP ' + res.status);
+          if (res.status === 429) { const ra = Number(res.headers.get('retry-after')) || 30; setCooldown(ra); throw new AIError((j && j.code === 'quota') || (j && j.code === 'worker_limit') ? 'quota' : 'rate', String(msg)); }
+          throw new AIError('http', String(msg));
+        }
+        if (!j || typeof j.image !== 'string' || j.image.indexOf('data:image/') !== 0) throw new AIError('empty', 'Worker tidak mengembalikan gambar.');
+        return j.image;
+      } finally { to.done(); }
     });
   }
   /* ---------- video (Veo 3.1 via Worker). Berbayar; hanya lewat preset Worker (key tetap di server). ---------- */
