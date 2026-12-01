@@ -302,11 +302,11 @@
     });
     return out;
   }
-  /* akses web (Google Search): Lennon = riset tren/viral/berita/sosmed untuk ide; Paul = referensi desain/visual yang sedang hype.
-     Task selalu memakai pencarian; chat hanya bila pesan terakhir meminta riset/referensi (hemat kuota & waktu). */
+  /* akses web (Google Search): Lennon = riset tren/viral/berita/sosmed untuk ide.
+     Paul dimatikan agar tidak memakai kuota/limit Google Search Gemini. */
   const SEARCH_CHAT = {
     lennon: /viral|tren|trend|berita|hype|lagi (ramai|naik|rame|hot)|trending|sosmed|socmed|media sosial|tiktok|threads|twitter|\bx\b|instagram|reels|google trends|riset|cari(in|kan)?\b|search|terbaru|hari ini|minggu ini/i,
-    paul: /referensi|reference|desain|design|hype|contoh|inspirasi|trend|tren|gaya|style|visual|pinterest|behance|dribbble|cari(in|kan)?\b|riset|search|terbaru/i
+    paul: /^$/
   };
   /* Bhola: pencarian web hanya lewat Worker (disaring ke prudentialsyariah.co.id). Task selalu; chat bila menyangkut produk/info resmi. */
   const BHOLA_CHAT = /prudential|syariah|pru\w*|manfaat|syarat|ketentuan|pengecualian|masa tunggu|premi|kontribusi|ujrah|tabarru|plan\b|produk|rider|santunan|rawat inap|brosur|resmi|terbaru|cari(in|kan)?\b|search|web|situs|website|link/i;
@@ -324,11 +324,11 @@
     return '\n\nSumber resmi prudentialsyariah.co.id:\n' + li(o.official) + (o.other && o.other.length ? '\n⚠ Google juga mengutip sumber non-resmi (' + o.other.map((x) => x.title).join(', ') + '); jangan dipakai sebagai dasar manfaat/premi/ketentuan.' : '');
   }
   function wantsSearch(req) {
-    if (req.emp !== 'lennon' && req.emp !== 'paul') return false;
+    if (req.emp !== 'lennon') return false;
     if (req.kind === 'task') return true;
     if (req.kind !== 'chat' && req.kind !== 'group') return false;
     const last = [].concat(req.messages || []).reverse().find((m) => m.role === 'user');
-    return !!(last && SEARCH_CHAT[req.emp].test(String(last.content)));
+    return !!(last && SEARCH_CHAT.lennon.test(String(last.content)));
   }
   async function callGemini(cfg, req, signal) {
     const contents = (req.messages || []).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
@@ -341,7 +341,7 @@
       generationConfig: { maxOutputTokens: req.kind === 'task' ? Math.max(req.maxTokens || 3500, 4096) : Math.max(req.maxTokens || 900, 64) }   // chat standar ±900 token; task panjang tetap lega
     };
     if (req.system) payload.systemInstruction = { parts: [{ text: req.system }] };
-    if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed · Paul: referensi desain — lewat Google Search
+    if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed — lewat Google Search
     if (bsearch) payload._office = { agent: 'bhola' };                     // Worker: Google Search dipaksa site:prudentialsyariah.co.id + saring sumber resmi
     const res = await gfetch(cfg, geminiUrl(cfg, model), { method: 'POST', signal, headers: geminiHeaders(cfg), body: JSON.stringify(payload) });
     const raw = await res.text();
