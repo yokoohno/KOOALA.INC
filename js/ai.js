@@ -14,7 +14,7 @@
     if (p.proxy) {      // Gemini lewat Cloudflare Worker: key tidak ada di browser; yang dikirim hanya PIN Kantor
       const base = (KO.proxy ? KO.proxy.base() : '');
       const gem = (v, d) => { v = String(v || '').trim(); return /^gemini-[a-z0-9.\-]+$/i.test(v) ? v : d; };   // lewat Worker hanya model gemini-*; nama model provider lain (mis. qwen/Groq) diabaikan → default preset
-      return { type: p.type, preset: p, proxy: true, url: base ? base + '/gemini' : '', model: gem(s.model, p.model), taskModel: gem(s.taskModel, p.taskModel), key: '' };
+      return { type: p.type, preset: p, proxy: true, url: base ? base + '/gemini' : '', model: gem(s.model, p.model), taskModel: gem(s.taskModel, p.taskModel), searchModel: gem(s.searchModel, p.searchModel || p.taskModel), key: '' };
     }
     return { type: p.type, preset: p, url: (s.url || p.url || '').trim(), model: (s.model || p.model || '').trim(), key: (s.key || '').trim() };
   }
@@ -187,27 +187,40 @@
     if (outer) outer.addEventListener('abort', () => ctl.abort());
     return { signal: ctl.signal, done: () => clearTimeout(t) };
   }
+  /* ---- penjelasan error Google berdasar klasifikasi Worker (_office.diag) ---- */
+  const DIAG_LABEL = {
+    rpm: ['⏳', 'Kuota SEMENTARA — terlalu banyak permintaan per menit (RPM)'], tpm: ['⏳', 'Kuota SEMENTARA — terlalu banyak token per menit (TPM)'], ipm: ['⏳', 'Kuota SEMENTARA — batas gambar per menit'],
+    rpd: ['📅', 'Kuota HARIAN habis (RPD)'], tpd: ['📅', 'Kuota token HARIAN habis'], grounding: ['🔎', 'Kuota Google Search (grounding) habis / tidak tersedia'],
+    no_quota: ['🚫', 'Model ini TIDAK punya jatah free tier di project Google Anda (limit: 0)'], billing: ['💳', 'Masalah billing / akses free tier project Google'], spend: ['💳', 'Batas pengeluaran project tercapai'],
+    model_not_found: ['🚫', 'Model tidak tersedia untuk API key ini (404)'], auth: ['🔑', 'API key ditolak / dibatasi (401/403)'], geo: ['🌍', 'Google menolak lokasi server Worker'], invalid: ['⚠️', 'Permintaan ditolak Google (400)'],
+    server: ['🛠', 'Server Google sedang sibuk (5xx)'], worker_limit: ['🧱', 'Batas internal Worker (bukan dari Google)'], blocked: ['⛔', 'Diblokir sementara oleh Worker setelah penolakan kuota (tanpa menembak Google lagi)'], duplicate: ['🔁', 'Permintaan duplikat diabaikan'], unknown_429: ['❓', 'Google membalas 429 tanpa rincian kuota']
+  };
+  const TEMP_KINDS = { rpm: 1, tpm: 1, ipm: 1, server: 1, worker_limit: 1, unknown_429: 1 };
+  function diagFrom(body) { try { const j = JSON.parse(body); return (j && j._office && j._office.diag) || null; } catch (e) { return null; } }
+  function diagError(status, d, retrySec) {
+    const lab = DIAG_LABEL[d.kind] || ['⚠️', 'Kesalahan Google (' + status + ')'];
+    const temp = !!TEMP_KINDS[d.kind];
+    const w = temp ? Math.max(5, Math.min(600, Math.ceil(d.retryDelay || retrySec || (d.kind === 'worker_limit' ? 20 : 30)))) : 0;
+    if (w) setCooldown(w);
+    const bits = [];
+    if (d.model) bits.push('model: ' + d.model + (d.usedTools ? ' + Google Search' : ''));
+    if (d.quotaId) bits.push('kuota: ' + d.quotaId);
+    if (d.limitZero) bits.push('limit: 0');
+    if (d.attempts > 1) bits.push('sudah dicoba ' + d.attempts + '×');
+    const tail = temp ? (d.kind === 'server' ? ' Tidak ada yang hilang; kirim ulang bila perlu.' : ' Aplikasi sudah mencoba ulang otomatis seperlunya; sekarang tunggu ±' + w + ' dtk lalu kirim ulang.') : ' Tidak dicoba ulang otomatis' + (d.kind === 'duplicate' ? '.' : ' — mengulang hanya memakai kuota.');
+    const e = new AIError(temp ? 'rate' : (d.kind === 'duplicate' ? 'dup' : (d.kind === 'auth' || d.kind === 'geo' || d.kind === 'invalid' || d.kind === 'model_not_found') ? 'http' : 'quota'),
+      lab[0] + ' ' + lab[1] + '. ' + (d.advice || '') + (bits.length ? ' [' + bits.join(' · ') + ']' : '') + tail);
+    e.diag = d; KO.lastDiag = d; return e;
+  }
   function httpError(status, body, retrySec) {
-    let detail = '', diagnostic = '';
-    try {
-      const j = JSON.parse(body), e = j.error || j;
-      detail = (e && (e.message || e)) || j.message || '';
-      const ds = (e && e.details) || [];
-      const q = ds.find(x => x && (x['@type'] || '').includes('QuotaFailure'));
-      const v = q && q.violations && q.violations[0];
-      const ri = ds.find(x => x && (x['@type'] || '').includes('RetryInfo'));
-      if (v) diagnostic = ' [Kuota: ' + (v.quotaId || 'tidak disebut') + '; metrik: ' + (v.quotaMetric || 'tidak disebut') + '; model: ' + ((v.quotaDimensions && v.quotaDimensions.model) || 'tidak disebut') + '; nilai: ' + (v.quotaValue || 'tidak disebut') + ']';
-      if (ri && ri.retryDelay) diagnostic += ' [RetryInfo: ' + ri.retryDelay + ']';
-    } catch (e) { detail = (body || '').slice(0, 300); }
-    if (typeof detail !== 'string') detail = JSON.stringify(detail).slice(0, 300);
+    const dg = diagFrom(body);
+    if (dg && dg.kind && dg.kind !== 'unknown') return diagError(status, dg, retrySec);
+    let detail = '';
+    try { const j = JSON.parse(body); detail = (j.error && (j.error.message || j.error)) || j.message || ''; } catch (e) { detail = (body || '').slice(0, 120); }
+    if (typeof detail !== 'string') detail = JSON.stringify(detail).slice(0, 120);
     if (status === 401 || status === 403) return new AIError('auth', 'API key ditolak (' + status + '). Periksa key, endpoint, dan izin akun. ' + detail);
     if (status === 404) return new AIError('notfound', 'Endpoint atau model tidak ditemukan (404). Periksa URL dan nama model. ' + detail);
-    if (status === 429) {
-      const daily = /PerDay|per_day|requests_per_day/i.test(diagnostic + ' ' + detail);
-      const w = retrySec > 0 && retrySec <= 600 ? Math.ceil(retrySec) : 60;
-      setCooldown(w);
-      return new AIError('rate', (daily ? 'Kuota harian Gemini kemungkinan habis. Menunggu 60 detik TIDAK akan memulihkannya; cek reset kuota/model di AI Studio. ' : 'Gemini membatasi laju permintaan atau token (429). ') + 'Detail Google: ' + detail.slice(0, 700) + diagnostic);
-    }
+    if (status === 429) { const w = retrySec > 0 && retrySec <= 600 ? Math.ceil(retrySec) : 60; setCooldown(w); return new AIError('rate', 'Batas permintaan/kuota penyedia tercapai (429). Aplikasi TIDAK mengulang otomatis — tunggu ±' + w + ' detik lalu kirim ulang. ' + detail); }
     if (status === 400 && /location is not supported/i.test(detail)) return new AIError('geo', 'Gemini menolak lokasi server (400). Worker Cloudflare kebetulan berjalan di pusat data yang tidak didukung Google (mis. Hong Kong). Perbaikan: di Worker aktifkan Placement → wilayah gcp:us-east4 (lihat PANDUAN-CLOUDFLARE.md bagian "Error lokasi"), lalu deploy ulang. Tidak dicoba ulang otomatis.');
     if (status === 413) return new AIError('toolarge', 'Permintaan terlalu besar (413). Tidak dicoba ulang otomatis. Persingkat pesan/lampiran atau mulai topik baru. ' + detail);
     if (status >= 500) return new AIError('server', 'Server penyedia sedang bermasalah (' + status + '). Coba lagi sebentar lagi.');
@@ -251,7 +264,21 @@
     const u = geminiBase(cfg) + '/' + encodeURIComponent(model) + ':generateContent';
     return cfg.proxy ? u : u + '?key=' + encodeURIComponent(cfg.key);
   }
-  function geminiHeaders(cfg) { return cfg.proxy ? { 'content-type': 'application/json', 'X-Office-Pin': KO.proxy.pin() } : { 'content-type': 'application/json' }; }
+  function geminiHeaders(cfg) {
+    if (!cfg.proxy) return { 'content-type': 'application/json' };
+    const hd = { 'content-type': 'application/json', 'X-Office-Pin': KO.proxy.pin() };
+    if (!KO.noRid) hd['X-Request-Id'] = KO.uid() + KO.uid();                // ID unik per panggilan: Worker menolak pemrosesan ganda
+    return hd;
+  }
+  async function gfetch(cfg, url, init) {
+    try { return await fetch(url, init); }
+    catch (e) {
+      if (cfg.proxy && !KO.noRid && init.headers && init.headers['X-Request-Id'] && e instanceof TypeError) {   // Worker lama belum mengizinkan header ini (CORS) → deploy ulang worker.js; sementara kirim tanpa ID
+        KO.noRid = true; const h2 = Object.assign({}, init.headers); delete h2['X-Request-Id']; return fetch(url, Object.assign({}, init, { headers: h2 }));
+      }
+      throw e;
+    }
+  }
   function geminiFail(cfg, res, raw) {
     if (cfg.proxy && res.status === 401) { if (KO.ui && KO.ui.toast) KO.ui.toast('🔑 ' + KO.proxy.pinMessage); return new AIError('pin', KO.proxy.pinMessage); }
     const ra = res.status === 429 ? Number(res.headers && res.headers.get && res.headers.get('retry-after')) : 0;   // hormati Retry-After bila ada
@@ -306,7 +333,9 @@
   async function callGemini(cfg, req, signal) {
     const contents = (req.messages || []).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
     const research = wantsSearch(req), bsearch = wantsBholaSearch(req);
-    const model = (cfg.proxy && req.kind === 'task' && cfg.taskModel) ? cfg.taskModel : cfg.model;
+    const grounded = research || bsearch;
+    // Google Search (grounding) di free tier tidak tersedia untuk model Gemini 3.x → permintaan ber-pencarian memakai model pencarian khusus (bawaan gemini-2.5-flash; ubah di ⚙ API)
+    const model = (cfg.proxy && grounded && cfg.searchModel) ? cfg.searchModel : (cfg.proxy && req.kind === 'task' && cfg.taskModel) ? cfg.taskModel : cfg.model;
     const payload = {
       contents,
       generationConfig: { maxOutputTokens: req.kind === 'task' ? Math.max(req.maxTokens || 3500, 4096) : Math.max(req.maxTokens || 900, 64) }   // chat standar ±900 token; task panjang tetap lega
@@ -314,7 +343,7 @@
     if (req.system) payload.systemInstruction = { parts: [{ text: req.system }] };
     if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed · Paul: referensi desain — lewat Google Search
     if (bsearch) payload._office = { agent: 'bhola' };                     // Worker: Google Search dipaksa site:prudentialsyariah.co.id + saring sumber resmi
-    const res = await fetch(geminiUrl(cfg, model), { method: 'POST', signal, headers: geminiHeaders(cfg), body: JSON.stringify(payload) });
+    const res = await gfetch(cfg, geminiUrl(cfg, model), { method: 'POST', signal, headers: geminiHeaders(cfg), body: JSON.stringify(payload) });
     const raw = await res.text();
     if (!res.ok) throw geminiFail(cfg, res, raw);
     let j; try { j = JSON.parse(raw); } catch (e) { throw new AIError('parse', 'Balasan Gemini bukan JSON yang valid.'); }
@@ -344,7 +373,7 @@
     return gated(async () => {
     const to = withTimeout(120000, signal);
     try {
-      const res = await fetch(geminiUrl(cfg, IMAGE_MODEL), {
+      const res = await gfetch(cfg, geminiUrl(cfg, IMAGE_MODEL), {
         method: 'POST', signal: to.signal, headers: geminiHeaders(cfg),
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'], maxOutputTokens: 8192, imageConfig: { aspectRatio: '4:5' } } })
       });
@@ -557,16 +586,42 @@
     });
   }
 
-  /* Simulasi hanya bila provider Simulation dipilih eksplisit. */
+  /* hasil: { text, simulated, error? } — bila API gagal & fallback aktif, simulasi diberi tanda jelas */
   async function complete(req, signal) {
-    if (useN8n(req.emp)) {
+    if (useN8n(req.emp)) {                         // Lennon & Bhola → n8n AI Agent masing-masing; TIDAK jatuh diam-diam ke Gemini (kuota Gemini tidak ikut terpakai)
       try { return { text: await callN8n(req, signal), simulated: false, via: 'n8n' }; }
-      catch (err) { throw new AIError(err && err.code || 'failed', 'n8n: ' + humanize(err)); }
+      catch (err) {
+        const msg = 'n8n: ' + humanize(err);
+        if (KO.store.settings.simFallback) return { text: req.sim(), simulated: true, error: msg };
+        throw new AIError('failed', msg);
+      }
     }
     const cfg = effective();
     if (cfg.type === 'simulation') return { text: req.sim(), simulated: true };
-    try { return { text: await real(req, signal), simulated: false }; }
-    catch (err) { throw new AIError(err && err.code || 'failed', humanize(err)); }
+    try {
+      return { text: await real(req, signal), simulated: false };
+    } catch (err) {                                                                  // tidak ada fallback diam-diam ke provider/model lain; paling jauh simulasi yang diberi label jelas
+      const msg = humanize(err);
+      const stop = !!(err && (err.code === 'rate' || err.code === 'quota' || err.code === 'toolarge'));      // 429/413: hentikan antrean, jangan mencoba lagi
+      if (KO.store.settings.simFallback) return { text: req.sim(), simulated: true, error: msg, stop };
+      throw new AIError(stop ? err.code : 'failed', msg);
+    }
+  }
+
+  /* 🩺 Diagnosa Gemini: tes kecil per model lewat Worker (maks 8 token tiap tes) → klasifikasi error asli Google */
+  async function diagnose() {
+    const cfg = effective();
+    if (!cfg.proxy) return { ok: false, message: 'Diagnosa hanya untuk mode "Gemini via Cloudflare Worker".' };
+    if (!KO.proxy.base()) return { ok: false, message: 'URL Worker belum diisi.' };
+    let res, raw;
+    try {
+      res = await fetch(KO.proxy.base() + '/api/gemini-diagnose', { method: 'POST', headers: KO.proxy.headers({ 'content-type': 'application/json' }), body: JSON.stringify({ models: [cfg.model, cfg.taskModel, cfg.searchModel].filter((x, i, a) => x && a.indexOf(x) === i), searchModel: cfg.searchModel }) });
+      raw = await res.text();
+    } catch (e) { return { ok: false, message: 'Tidak bisa menghubungi Worker. Periksa URL & internet.' }; }
+    if (res.status === 401) return { ok: false, message: KO.proxy.pinMessage };
+    let j = null; try { j = JSON.parse(raw); } catch (e) { /* noop */ }
+    if (!res.ok || !j) return { ok: false, message: (j && j.error) || 'Diagnosa gagal (' + res.status + '). Pastikan worker.js terbaru sudah di-deploy.' };
+    j.ok = true; j.cfg = { chat: cfg.model, task: cfg.taskModel, search: cfg.searchModel }; return j;
   }
 
   async function test() {
@@ -628,7 +683,7 @@
 
   KO.ai = {
     AIError, effective, isApi, isBusy, cooldownLeft, trimContents, guardSize, builtinAvailable, notReadyReason, humanize,
-    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, splitPanels, generateVideo, fetchVideoBlob, splitShots, videoPrompt, videoReady, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
+    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, diagnose, diagLabel: DIAG_LABEL, splitPanels, generateVideo, fetchVideoBlob, splitShots, videoPrompt, videoReady, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
     get isReal() { return effective().type !== 'simulation'; }
   };
 })();

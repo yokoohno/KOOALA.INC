@@ -478,10 +478,30 @@
     const bStatus = h('div', { class: 'set-status', id: 'setN8nBholaStatus' });
     const pxUrl = h('input', { type: 'url', id: 'setPxUrl', placeholder: 'https://kooala-office.NAMA.workers.dev', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }); pxUrl.value = s.proxyUrl || KO.PROXY_URL || '';
     const taskModel = h('input', { type: 'text', id: 'setTaskModel', placeholder: 'gemini-2.5-flash', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }); taskModel.value = s.taskModel || '';
+    const searchModel = h('input', { type: 'text', id: 'setSearchModel', placeholder: 'gemini-2.5-flash', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }); searchModel.value = s.searchModel || '';
+    const dgOut = h('div', { class: 'dg-out' }), dgBtn = h('button', { class: 'primary ghost', type: 'button', text: '🩺 Diagnosa Gemini' });
+    dgBtn.addEventListener('click', async () => {
+      dgBtn.disabled = true; dgBtn.textContent = '🩺 Menguji… (±10 dtk)'; dgOut.replaceChildren(h('p', { class: 'hint', text: 'Memakai ±3 permintaan kecil (maks 8 token) ke Google lewat Worker.' }));
+      const r = await KO.ai.diagnose(); dgBtn.disabled = false; dgBtn.textContent = '🩺 Diagnosa Gemini';
+      if (!r.ok) { dgOut.replaceChildren(h('p', { class: 'dg-bad', text: '✖ ' + r.message })); return; }
+      const L = KO.ai.diagLabel, rows = [];
+      if (r.listing && r.listing.ok) {
+        r.listing.present.forEach((m) => rows.push(h('div', { class: 'dg-row ' + (m.available ? 'ok' : 'bad') }, h('b', { text: (m.available ? '✔ ' : '✖ ') + m.model }), h('small', { text: m.available ? 'Ada di daftar model key ini' : 'TIDAK ada di daftar model key ini — ganti nama model' }))));
+        if (r.listing.similar && r.listing.similar.length) rows.push(h('p', { class: 'hint', text: 'Model Flash yang tersedia untuk key ini: ' + r.listing.similar.join(', ') }));
+      } else if (r.listing) rows.push(h('p', { class: 'dg-bad', text: 'Daftar model gagal' + (r.listing.diag ? ': ' + (L[r.listing.diag.kind] || ['', r.listing.diag.kind])[1] : '') }));
+      r.tests.forEach((t) => {
+        const d = t.diag, lab = d ? (L[d.kind] || ['⚠️', d.kind]) : null;
+        rows.push(h('div', { class: 'dg-row ' + (t.ok ? 'ok' : 'bad') }, h('b', { text: (t.ok ? '✔ ' : '✖ ') + t.model + (t.googleSearch ? ' + Google Search' : '') }),
+          h('small', { text: t.ok ? 'Berhasil (HTTP 200)' : lab[0] + ' ' + lab[1] + ' — ' + (d.advice || '') + (d.quotaId ? ' [' + d.quotaId + ']' : '') })));
+      });
+      rows.push(h('p', { class: 'hint', text: 'Dipakai sekarang → Chat: ' + r.cfg.chat + ' · Task: ' + r.cfg.task + ' · Pencarian web: ' + r.cfg.search + '. Kuota dihitung per PROJECT Google (bukan per key); kuota harian reset tengah malam waktu Pasifik (±14:00 WIB).' }));
+      dgOut.replaceChildren(...rows);
+    });
     const pxBox = h('div', { class: 'n8n-box' }, h('b', { text: '☁ Cloudflare Worker (Gemini aman)' }),
       h('label', { class: 'f' }, h('span', { text: 'URL Worker' }), pxUrl),
       h('label', { class: 'f' }, h('span', { text: 'Model Task / konten panjang (opsional; kosong = bawaan gemini-2.5-flash)' }), taskModel),
-      h('div', { class: 'row' }, h('button', { class: 'primary ghost', type: 'button', text: '🔑 Atur PIN', onclick: () => U.openPin() })),
+      h('label', { class: 'f' }, h('span', { text: 'Model Pencarian Web / Google Search (kosong = gemini-2.5-flash; Gemini 3.x butuh billing untuk grounding)' }), searchModel),
+      h('div', { class: 'row wrap' }, h('button', { class: 'primary ghost', type: 'button', text: '🔑 Atur PIN', onclick: () => U.openPin() }), dgBtn), dgOut,
       h('p', { class: 'hint', text: 'API key Gemini tersimpan sebagai secret di Worker — tidak ada di browser. Chat memakai model hemat (flash-lite), Task memakai model Task.' }));
     const fillFromPreset = (keep) => {
       const p = KO.PRESETS.find((x) => x.id === sel.value);
@@ -521,7 +541,7 @@
     const paidRow = h('label', { class: 'check warn' }, paid, h('span', { text: 'Saya mengizinkan panggilan API berbayar. Aturan CLAUDE.md: jangan pakai kredit berbayar tanpa izin — tanpa centang ini panggilan API tidak akan dijalankan.' }));
     url.value = s.url || (KO.PRESETS.find((x) => x.id === sel.value) || {}).url || ''; model.value = s.model || (KO.PRESETS.find((x) => x.id === sel.value) || {}).model || ''; key.value = s.key || '';
     sel.addEventListener('change', () => fillFromPreset(false));
-    const collect = () => ({ provider: sel.value, url: url.value.trim(), model: model.value.trim(), key: key.value.trim(), allowPaid: paid.checked, simFallback: fb.checked, proxyUrl: pxUrl.value.trim().replace(/\/+$/, ''), taskModel: taskModel.value.trim(), n8nLennon: n8nOn.checked, n8nUrl: n8nUrl.value.trim(), n8nKey: n8nKey.value.trim(), n8nBholaOn: bOn.checked, n8nBholaUrl: bUrl.value.trim(), n8nBholaKey: bKey.value.trim(), miliRefImg: refData });
+    const collect = () => ({ provider: sel.value, url: url.value.trim(), model: model.value.trim(), key: key.value.trim(), allowPaid: paid.checked, simFallback: fb.checked, proxyUrl: pxUrl.value.trim().replace(/\/+$/, ''), taskModel: taskModel.value.trim(), searchModel: searchModel.value.trim(), n8nLennon: n8nOn.checked, n8nUrl: n8nUrl.value.trim(), n8nKey: n8nKey.value.trim(), n8nBholaOn: bOn.checked, n8nBholaUrl: bUrl.value.trim(), n8nBholaKey: bKey.value.trim(), miliRefImg: refData });
     const apply = (v) => { Object.assign(KO.store.settings, v); KO.store.saveSettings(); };
     const test = h('button', { class: 'primary ghost', type: 'button', text: 'Test Connection', onclick: async () => {
       const prev = Object.assign({}, KO.store.settings); apply(collect()); status.className = 'set-status'; status.textContent = 'Menguji koneksi…';

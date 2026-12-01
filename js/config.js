@@ -96,7 +96,7 @@
   /* Preset penyedia API. type: builtin | anthropic | openai | simulation */
   KO.PRESETS = [
     { id: 'simulation', label: 'Mode Simulasi (tanpa API)', type: 'simulation', url: '', model: '' },
-    { id: 'gemini-proxy', label: 'Gemini via Cloudflare Worker (aman, pakai PIN) — disarankan', type: 'gemini', proxy: true, url: '', model: 'gemini-2.5-flash', taskModel: 'gemini-2.5-flash' },
+    { id: 'gemini-proxy', label: 'Gemini via Cloudflare Worker (aman, pakai PIN) — disarankan', type: 'gemini', proxy: true, url: '', model: 'gemini-3.5-flash-lite', taskModel: 'gemini-2.5-flash', searchModel: 'gemini-2.5-flash' },
     { id: 'gemini',     label: 'Google AI Studio langsung (key di browser — tidak disarankan)', type: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/models', model: 'gemini-2.5-flash' },
     { id: 'builtin',    label: 'Claude bawaan (hanya di dalam claude.ai)', type: 'builtin', url: '', model: '' },
     { id: 'anthropic',  label: 'Anthropic (Claude API)', type: 'anthropic', url: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-5-5' },

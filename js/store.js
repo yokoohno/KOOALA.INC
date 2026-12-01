@@ -32,7 +32,7 @@
     return {
       provider: hasBuiltin ? 'builtin' : 'simulation',
       url: '', model: '', key: '',
-      simFallback: false,  // kegagalan API tidak boleh disamarkan sebagai simulasi
+      simFallback: true,   // jatuh ke simulasi (diberi label jelas) bila API gagal
       allowPaid: false,    // izin eksplisit untuk API berbayar (CLAUDE.md: jangan pakai kredit berbayar tanpa izin)
       clockSim: 'auto',
       n8nLennon: true,     // Lennon (Ideator) → n8n AI Agent

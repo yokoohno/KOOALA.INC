@@ -378,7 +378,7 @@
           store().patchTask(task.id, { status: 'done', workId: work.id, simulated: !!res.simulated, error: res.error || null });
           KO.bus.emit('taskdone', { task, work, error: res.error });
         } catch (err) {
-          if (err && (err.code === 'rate' || err.code === 'toolarge')) halt = true;
+          if (err && (err.code === 'rate' || err.code === 'quota' || err.code === 'toolarge')) halt = true;
           const em = KO.ai.humanize(err) + (halt ? ' (Task lain yang antre ditahan; tekan ↻ Coba lagi setelah beberapa saat.)' : '');
           store().patchTask(task.id, { status: 'failed', error: em });
           KO.bus.emit('taskfail', { task, error: em });
