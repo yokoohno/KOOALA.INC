@@ -309,3 +309,10 @@ em.src a,.src-block a{text-decoration-color:#5d6070}
 a{color:var(--yel)}
 ::selection{background:rgba(249,232,44,.35)}
 @supports(scrollbar-color:auto){.p-body,.modal-card,.lib-list,.dt-wrap{scrollbar-color:#3b3e48 transparent}}
+
+/* ===== v50: hilangkan list/outline kuning pada chip "View" dan tombol Data Tim ===== */
+.chip.emp.all,.chip.emp.all.on{border-color:transparent;box-shadow:0 2px 12px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.08)}
+.chip.emp.all.on{background:#262930}
+.pill.alert,#btnData.alert{background:var(--glass);box-shadow:0 2px 12px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.08)}
+.chip.all:hover,#btnData:hover,.pill:hover{box-shadow:0 2px 12px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.16)}
+#btnData:focus,#btnData:focus-visible,.chip.all:focus,.chip.all:focus-visible{outline:none}
