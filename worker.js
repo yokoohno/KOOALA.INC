@@ -7,6 +7,7 @@
  *  3. Reminder Mili : GET /api/reminders, POST /api/reminders/ack, POST /api/cron/run (D1)
  *  4. Web Push      : POST/DELETE /api/push/subscribe, POST /api/push/test  + Cron harian (notifikasi saat aplikasi tertutup)
  *  5. Google Sheets : POST /api/sheets/read                 (service account read-only; Sheet TIDAK perlu dipublikasikan)
+ *  5b. Diagnosa     : POST /api/gemini-diagnose           (tes kecil per model + klasifikasi error Google asli)
  *  6. Bhola         : _office.agent = "bhola" → Google Search dipaksa site:prudentialsyariah.co.id + penyaring sumber resmi
  *
  * Semua endpoint (kecuali GET / dan OPTIONS) wajib header X-Office-Pin yang cocok dengan secret OFFICE_PIN.
@@ -38,7 +39,8 @@ function cors(request, env) {
   return {
     'Access-Control-Allow-Origin': value,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Office-Pin',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Office-Pin, X-Request-Id',
+    'Access-Control-Expose-Headers': 'Retry-After',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin'
   };
@@ -138,20 +140,161 @@ function officialReport(j) {
   });
   return { official, other, verdict: official.length ? (other.length ? 'mixed' : 'official') : 'none', domain: OFFICIAL_DOMAIN };
 }
+/* ---------- Diagnosis error Gemini ----------
+ * Membaca JSON error ASLI Google (error.code/status/message/details: QuotaFailure.violations[quotaMetric, quotaId, quotaDimensions], RetryInfo.retryDelay)
+ * lalu mengelompokkan: rpm | tpm | ipm | rpd | tpd | grounding | no_quota (limit: 0 → model tidak punya jatah free tier) | billing | spend |
+ * model_not_found | auth | geo | invalid | server | worker_limit | unknown_429.  Hanya rpm/tpm/ipm/server yang boleh dicoba ulang. */
+function parseDuration(v) { const m = /^(\d+(?:\.\d+)?)s$/.exec(String(v || '')); return m ? Number(m[1]) : 0; }
+function secondsToPacificMidnight() {                                   // kuota harian Google (RPD) reset tengah malam waktu Pasifik
+  const now = new Date(), p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).forEach((x) => { p[x.type] = x.value; });
+  const used = (Number(p.hour) % 24) * 3600 + Number(p.minute) * 60 + Number(p.second);
+  return Math.max(60, 86400 - used);
+}
+function classifyGemini(status, j, tools) {
+  const e = (j && j.error) || {}, details = Array.isArray(e.details) ? e.details : [];
+  const msg = String(e.message || ''), st = String(e.status || '');
+  let retryInfo = 0, violations = [], reason = '';
+  details.forEach((d) => {
+    const t = String((d && d['@type']) || '');
+    if (/RetryInfo/.test(t)) retryInfo = parseDuration(d.retryDelay);
+    if (/QuotaFailure/.test(t)) violations = violations.concat(d.violations || []);
+    if (/ErrorInfo/.test(t)) reason = String(d.reason || '');
+  });
+  const mRetry = /retry in ([\d.]+)s/i.exec(msg); if (!retryInfo && mRetry) retryInfo = Math.ceil(Number(mRetry[1]));
+  const v = violations[0] || {};
+  const quotaId = String(v.quotaId || ''), metric = String(v.quotaMetric || ''), dims = v.quotaDimensions || {};
+  const allQ = violations.map((x) => String(x.quotaId || '') + ' ' + String(x.quotaMetric || '')).join(' ') + ' ' + msg;
+  const base = { status, code: e.code || status, apiStatus: st, quotaMetric: metric, quotaId, quotaDimensions: dims, model: dims.model || '', retryDelay: retryInfo || 0, usedTools: !!tools, limitZero: false, message: msg.slice(0, 400) };
+  const out = (kind, retryable, extra) => Object.assign(base, { kind, retryable: !!retryable }, extra || {});
+  if (status === 429 || st === 'RESOURCE_EXHAUSTED') {
+    const limitZero = /limit:\s*0\b/i.test(msg + ' ' + JSON.stringify(violations));
+    base.limitZero = limitZero;
+    if (/spend|spending cap|budget/i.test(msg)) return out('spend', false);
+    if (/billing/i.test(reason) && !/plan and billing/i.test(msg)) return out('billing', false);
+    if (/ground|google_search|search/i.test(allQ)) return out('grounding', false, { daily: !/minute/i.test(allQ) });
+    if (limitZero) return out('no_quota', false);
+    if (/PerDay|per day|RequestsPerDay/i.test(allQ) && /Tokens/i.test(allQ)) return out('tpd', false, { daily: true });
+    if (/PerDay|per day/i.test(allQ)) return out('rpd', false, { daily: true });
+    if (/image/i.test(allQ) && /PerMinute/i.test(allQ)) return out('ipm', true);
+    if (/Token/i.test(allQ) && /PerMinute|per minute/i.test(allQ)) return out('tpm', true);
+    if (/Request/i.test(allQ) && /PerMinute|per minute/i.test(allQ)) return out('rpm', true);
+    return out('unknown_429', !!retryInfo && retryInfo <= 30);          // pesan generik tanpa rincian: hanya dicoba ulang bila Google memberi retryDelay pendek
+  }
+  if (status === 404 || st === 'NOT_FOUND') return out('model_not_found', false);
+  if (status === 403 || status === 401 || st === 'PERMISSION_DENIED' || st === 'UNAUTHENTICATED') return out('auth', false);
+  if (status === 400 && /location is not supported/i.test(msg)) return out('geo', false);
+  if (status === 400 && (st === 'FAILED_PRECONDITION' || /billing|free tier is not available/i.test(msg))) return out('billing', false);
+  if (status === 400) return out('invalid', false);
+  if (status === 503 || status === 500 || status === 504 || st === 'UNAVAILABLE' || st === 'INTERNAL' || st === 'DEADLINE_EXCEEDED') return out('server', true);
+  return out('unknown', false);
+}
+const delayMs = (ms) => new Promise((r) => setTimeout(r, ms));
+/* retry: maks 2 kali ulang (3 percobaan), total tunggu ≤ 20 dtk. Jeda = retryDelay dari Google bila ada, jika tidak exponential backoff + full jitter. */
+function backoffMs(attempt, diag) {
+  if (diag.retryDelay > 0) return Math.min(diag.retryDelay * 1000 + Math.random() * 400, 15000);
+  return Math.min(1500 * Math.pow(2, attempt) * (0.5 + Math.random() * 0.5), 8000);
+}
+const RETRY_MAX = 2, RETRY_BUDGET_MS = 20000;
+/* "blok kuota": setelah kuota harian/tanpa-jatah terdeteksi, panggilan sama langsung ditolak di Worker (tanpa menembak Google lagi) sampai jendelanya lewat */
+const blockKey = (model, tools) => 'qb:' + model + ':' + (tools ? 'g' : 'p');
+async function googleCall(env, model, body, tools) {
+  const url = GEMINI_BASE + '/' + model + ':generateContent', init = { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) };
+  let attempt = 0, spent = 0, last;
+  for (;;) {
+    const res = await fetch(url, init); const text = await res.text();
+    let j = null; try { j = JSON.parse(text); } catch (e) { /* bukan JSON */ }
+    if (res.ok && j) return { res, j, attempts: attempt + 1 };
+    const diag = j ? classifyGemini(res.status, j, tools) : { kind: 'unknown', retryable: res.status >= 500, status: res.status, retryDelay: 0, message: text.slice(0, 200) };
+    last = { res, j: j || { error: { code: res.status, message: text.slice(0, 300), status: 'NON_JSON' } }, diag, attempts: attempt + 1 };
+    if (!diag.retryable || attempt >= RETRY_MAX) return last;
+    const wait = backoffMs(attempt, diag);
+    if (spent + wait > RETRY_BUDGET_MS) return last;                     // jangan menahan pengguna terlalu lama
+    spent += wait; attempt++; await delayMs(wait);
+  }
+}
+function adviceFor(d) {
+  const m = d.model ? ' (' + d.model + ')' : '';
+  switch (d.kind) {
+    case 'rpm': return 'Terlalu banyak permintaan per menit' + m + '. Sementara — tunggu sebentar.';
+    case 'tpm': return 'Terlalu banyak token per menit' + m + '. Persingkat pesan/lampiran atau tunggu semenit.';
+    case 'ipm': return 'Batas gambar per menit' + m + '. Tunggu sebentar.';
+    case 'rpd': return 'Kuota HARIAN model' + m + ' habis. Reset tengah malam waktu Pasifik (±14:00 WIB). Tidak dicoba ulang.';
+    case 'tpd': return 'Kuota token HARIAN model' + m + ' habis. Reset tengah malam waktu Pasifik. Tidak dicoba ulang.';
+    case 'grounding': return 'Kuota Google Search (grounding)' + m + ' habis/tidak tersedia di paket ini. Pencarian web di free tier hanya untuk model tertentu (mis. 2.5 Flash); model Gemini 3.x membutuhkan billing.';
+    case 'no_quota': return 'Model' + m + ' TIDAK punya jatah free tier di project ini (limit: 0). Ganti ke model yang tersedia gratis (mis. gemini-2.5-flash / gemini-2.5-flash-lite) atau aktifkan billing (atas persetujuan Bos).';
+    case 'billing': return 'Masalah billing/akses free tier di project Google ini. Periksa AI Studio → Billing dan wilayah project.';
+    case 'spend': return 'Batas pengeluaran project tercapai. Periksa AI Studio → Billing.';
+    case 'model_not_found': return 'Model' + m + ' tidak ditemukan / tidak didukung oleh key ini. Periksa nama model.';
+    case 'auth': return 'API key ditolak atau dibatasi (403/401). Pastikan key dari project AI Studio yang benar dan tidak dibatasi.';
+    case 'geo': return 'Google menolak lokasi server Worker. Atur Placement wilayah di Cloudflare (lihat panduan).';
+    case 'invalid': return 'Permintaan ditolak Google (400): ' + (d.message || '').slice(0, 160);
+    case 'server': return 'Server Google sedang sibuk (5xx). Sementara.';
+    case 'unknown_429': return 'Google membalas 429 tanpa rincian kuota. Jalankan 🩺 Diagnosa Gemini untuk melihat model/kuota mana yang habis.';
+    default: return 'Kesalahan tidak dikenal dari Google (' + d.status + ').';
+  }
+}
+async function setQuotaBlock(env, model, tools, diag) {
+  let sec = 0;
+  if (diag.kind === 'rpd' || diag.kind === 'tpd' || (diag.kind === 'grounding' && diag.daily)) sec = secondsToPacificMidnight();
+  else if (diag.kind === 'no_quota' || diag.kind === 'grounding' || diag.kind === 'model_not_found') sec = 600;
+  else if (diag.kind === 'rpm' || diag.kind === 'tpm' || diag.kind === 'ipm') sec = Math.max(20, Math.min(120, diag.retryDelay || 30));
+  if (sec > 0) { try { await bump(env, blockKey(model, tools), Math.min(sec, 86400)); } catch (e) { /* noop */ } }
+  return sec;
+}
 async function handleGemini(request, env, model) {
   if (!env.GEMINI_API_KEY) return err(request, env, 'Server belum dikonfigurasi: GEMINI_API_KEY belum diisi di Cloudflare.', 500);
   if (!/^gemini-[a-z0-9.\-]+$/i.test(model)) return err(request, env, 'Nama model tidak valid (harus diawali "gemini-").', 400);
   let body; try { body = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON yang valid.', 400); }
   if (!body || !Array.isArray(body.contents) || !body.contents.length) return err(request, env, 'contents wajib berupa array yang tidak kosong.', 400);
+  // anti-proses-ganda: satu X-Request-Id hanya boleh dipakai sekali dalam 2 menit (klien lama tanpa header tetap jalan)
+  const rid = (request.headers.get('X-Request-Id') || '').slice(0, 64);
+  if (rid && (await bump(env, 'rid:' + rid, 120)) > 1) return reply(request, env, { error: 'Permintaan duplikat diabaikan (X-Request-Id sudah diproses). Tidak dihitung ke kuota Google.', _office: { diag: { kind: 'duplicate', retryable: false, status: 409 } } }, 409);
   trimGemini(body);
   if (textSize(body) > LIM.total) return err(request, env, 'Permintaan terlalu besar (413). Persingkat pesan/lampiran lalu kirim ulang — tidak dicoba ulang otomatis.', 413);
   const meta = prepareGemini(body);
-  const res = await fetch(GEMINI_BASE + '/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
-  const text = await res.text();
-  let j = null; try { j = JSON.parse(text); } catch (e) { /* biarkan */ }
-  if (!j) return err(request, env, 'Balasan Gemini bukan JSON yang valid (' + res.status + ').', 502);
-  if (res.ok && meta.agent === 'bhola') j._office = officialReport(j);
-  return reply(request, env, j, res.status);
+  const tools = Array.isArray(body.tools) && body.tools.length > 0;
+  // kuota harian / tanpa-jatah sudah diketahui → jangan menembak Google lagi
+  const blocked = await peek(env, blockKey(model, tools));
+  if (blocked) {
+    const d = { kind: 'blocked', retryable: false, status: 429, model, usedTools: tools, message: 'Pemblokiran sementara oleh Worker karena percobaan sebelumnya ditolak kuota.' };
+    return reply(request, env, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Worker: model ' + model + (tools ? ' (dengan Google Search)' : '') + ' sedang diblokir sementara setelah penolakan kuota. Jalankan 🩺 Diagnosa Gemini atau ganti model.' }, _office: { diag: d } }, 429);
+  }
+  const r = await googleCall(env, model, body, tools);
+  if (r.res.ok) { const j = r.j; if (meta.agent === 'bhola') j._office = Object.assign(officialReport(j), { attempts: r.attempts }); else j._office = { attempts: r.attempts }; return reply(request, env, j, 200); }
+  const diag = r.diag; diag.model = diag.model || model; diag.attempts = r.attempts; diag.advice = adviceFor(diag);
+  const blockSec = await setQuotaBlock(env, model, tools, diag); if (blockSec) diag.blockedForSec = blockSec;
+  const out = reply(request, env, Object.assign({}, r.j, { _office: { diag } }), r.res.status);
+  const ra = diag.retryDelay || (blockSec && diag.kind !== 'rpd' ? blockSec : 0); if (ra) out.headers.set('Retry-After', String(Math.ceil(ra)));
+  return out;
+}
+
+/* ---------- Diagnosa Gemini: tes kecil per model (tanpa & dengan Google Search) + daftar model milik key ini ---------- */
+async function geminiDiagnose(request, env) {
+  if (!env.GEMINI_API_KEY) return err(request, env, 'GEMINI_API_KEY belum diisi di Cloudflare.', 500);
+  let b = {}; try { b = await request.json(); } catch (e) { /* kosong */ }
+  const names = [...new Set([].concat(b.models || []).map((x) => String(x || '').trim()).filter((x) => /^gemini-[a-z0-9.\-]+$/i.test(x)))].slice(0, 4);
+  if ((await bump(env, 'diag:' + todayISO(), 90000)) > 12) return err(request, env, 'Diagnosa dibatasi 12 kali per hari agar tidak memakai kuota.', 429);
+  const report = { time: new Date().toISOString(), listing: null, tests: [], note: 'Tiap tes memakai 1 permintaan kecil (maks 8 token). Daftar model tidak memakai kuota.' };
+  try {   // daftar model gratis (tidak menghabiskan kuota generate)
+    const lr = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+    const lj = await lr.json().catch(() => null);
+    if (lr.ok && lj && Array.isArray(lj.models)) {
+      const have = new Set(lj.models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, '')));
+      report.listing = { ok: true, count: have.size, present: names.map((n) => ({ model: n, available: have.has(n) })), similar: [...have].filter((n) => /flash/.test(n) && !/preview|exp|live|tts|image|audio/.test(n)).slice(0, 12) };
+    } else report.listing = { ok: false, status: lr.status, diag: lj ? classifyGemini(lr.status, lj, false) : null };
+  } catch (e) { report.listing = { ok: false, error: String(e && e.message || e) }; }
+  const ping = (tools) => ({ contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: ok' }] }], generationConfig: { maxOutputTokens: 8 }, tools: tools ? [{ googleSearch: {} }] : undefined });
+  const plan = []; names.forEach((n, i) => { plan.push({ model: n, tools: false }); if (i === 0 || b.searchModel === n) plan.push({ model: n, tools: true }); });
+  for (const t of plan) {
+    const body = ping(t.tools); if (!t.tools) delete body.tools;
+    const res = await fetch(GEMINI_BASE + '/' + t.model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => null);
+    const row = { model: t.model, googleSearch: t.tools, ok: res.ok, status: res.status };
+    if (!res.ok) { row.diag = classifyGemini(res.status, j || {}, t.tools); row.diag.advice = adviceFor(row.diag); }
+    report.tests.push(row); await delayMs(700);       // jeda agar tes sendiri tidak memicu RPM
+  }
+  return reply(request, env, report, 200);
 }
 
 /* ---------- Video Veo (Gemini API). Berbayar → dibatasi VIDEO_DAILY_LIMIT (default 4 klip/hari) ---------- */
@@ -309,21 +452,18 @@ async function route(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'x';
   if ((await peek(env, 'bad:' + ip)) >= 8) return err(request, env, 'Terlalu banyak PIN salah. Coba lagi 15 menit lagi.', 429);
   if (!(await pinMatches(request.headers.get('X-Office-Pin') || '', env.OFFICE_PIN))) { await bump(env, 'bad:' + ip, 900); return err(request, env, 'PIN kantor salah atau belum diisi.', 401); }
-  if ((await bump(env, 'min:' + ip + ':' + Math.floor(Date.now() / 60000), 120)) > Number(env.RATE_PER_MIN || 30)) return err(request, env, 'Terlalu banyak permintaan. Tunggu sebentar.', 429);
+  if ((await bump(env, 'min:' + ip + ':' + Math.floor(Date.now() / 60000), 120)) > Number(env.RATE_PER_MIN || 30)) return reply(request, env, { error: 'Terlalu banyak permintaan ke Worker (batas ' + Number(env.RATE_PER_MIN || 30) + '/menit per IP — BUKAN dari Google). Tunggu sebentar.', _office: { diag: { kind: 'worker_limit', retryable: false, status: 429, retryDelay: 20 } } }, 429);
   if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return err(request, env, 'Payload terlalu besar.', 413);
 
   if (path === '/api/ping') return reply(request, env, { ok: true, pin: 'valid', d1: !!env.DB, push: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY), sheets: !!env.GOOGLE_SERVICE_ACCOUNT, vapidPublicKey: env.VAPID_PUBLIC_KEY || '', today: todayISO() });
 
   const g = /^\/gemini\/([^/:]+):generateContent$/.exec(path);
   if (g && method === 'POST') {
-    if ((await bump(env, 'day:' + todayISO(), 90000)) > Number(env.DAILY_LIMIT || 800)) return err(request, env, 'Batas panggilan AI harian internal tercapai. Coba lagi besok.', 429);
-    const modelForLimit = decodeURIComponent(g[1]);
-    const sharedRpm = Math.max(1, Number(env.GEMINI_RPM_LIMIT || 5));
-    const minuteKey = 'gemini-global:' + modelForLimit + ':' + Math.floor(Date.now() / 60000);
-    if ((await bump(env, minuteKey, 120)) > sharedRpm) return err(request, env, 'Batas antrean Gemini bersama tercapai (' + sharedRpm + ' permintaan/menit untuk ' + modelForLimit + '). Tunggu hingga menit berikutnya.', 429);
-    return handleGemini(request, env, modelForLimit);
+    if ((await bump(env, 'day:' + todayISO(), 90000)) > Number(env.DAILY_LIMIT || 800)) return reply(request, env, { error: 'Batas panggilan AI harian di Worker tercapai (DAILY_LIMIT ' + Number(env.DAILY_LIMIT || 800) + ' — BUKAN dari Google). Naikkan DAILY_LIMIT atau coba lagi besok.', _office: { diag: { kind: 'worker_limit', retryable: false, status: 429, daily: true } } }, 429);
+    return handleGemini(request, env, decodeURIComponent(g[1]));
   }
 
+  if (method === 'POST' && path === '/api/gemini-diagnose') return geminiDiagnose(request, env);
   if (method === 'POST' && path === '/api/video/start') return veoStart(request, env);
   if (method === 'POST' && path === '/api/video/status') return veoStatus(request, env);
   if (method === 'POST' && path === '/api/video/file') return veoFile(request, env);
