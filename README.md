@@ -51,7 +51,7 @@ Kantor virtual 3D bergaya Roblox untuk 4 agen AI: **Lennon** (Ideator), **Ringo*
 ## Satu API Key Google AI Studio (Gemini) untuk semua agen
 - ⚙ API → preset **Google AI Studio (Gemini + Gambar + Search)** → isi API key → centang izin berbayar → Simpan. `KO.N8N.agents` kini `[]` (n8n tidak dipakai; isi `['lennon']` untuk mengaktifkannya lagi).
 - **Lennon** (task): memakai Google Search; daftar "Sumber Referensi Google Search" (judul + URL) ditambahkan di akhir hasil.
-- **Paul** (komik): setelah teks 4–5 panel selesai, tiap panel dibuat gambarnya (`gemini-2.5-flash-image`, 4:5, memakai foto referensi Mili bila diunggah di ⚙ API, dikompres 512px). Di Hasil: galeri panel + **⬇ Download** + **↻ Ulang** per panel.
+- **Paul** (komik): setelah teks 4–5 panel selesai, tiap panel dibuat gambarnya (kini FLUX.1 schnell via Cloudflare Workers AI, lihat v46; foto referensi tidak dipakai di ⚙ API, dikompres 512px). Di Hasil: galeri panel + **⬇ Download** + **↻ Ulang** per panel.
 - Gambar membutuhkan kredit Gemini (diizinkan lewat centang izin berbayar). Resolusi download = resolusi asli keluaran Gemini (±1024px), tidak di-upscale palsu.
 - Bila penyimpanan lokal penuh, gambar hasil lama dibuang otomatis (tekan ↻ Ulang untuk membuat ulang).
 - Pratinjau claude.ai memblokir panggilan keluar; fitur ini hanya jalan di salinan yang di-host sendiri/terpasang.
@@ -103,7 +103,7 @@ Semua kursi hitam/abu-abu; meja kecil di lounge dihapus; dua poster Gaming Room 
 (v31) Poster di tengah dinding; puncak kursi gaming setinggi tengah kepala agen (y≈2.8).
 
 ## Paul: output gambar & video (v32)
-- **Gambar komik**: task Paul (jenis komik) otomatis membuat gambar tiap panel (`gemini-2.5-flash-image`, 4:5, referensi Mili bila diunggah). Kini jalan juga lewat preset **Gemini via Cloudflare Worker** (batas output gambar dinaikkan; sebelumnya bisa gagal karena batas token default Worker).
+- **Gambar komik**: task Paul (jenis komik) otomatis membuat gambar tiap panel (FLUX.1 schnell via Workers AI, lihat v46). Kini jalan juga lewat preset **Gemini via Cloudflare Worker** (batas output gambar dinaikkan; sebelumnya bisa gagal karena batas token default Worker).
 - **Video**: di hasil Paul jenis video, tiap *Shot* punya tombol **🎬 Buat video** → klip 8 detik vertikal 9:16 memakai Veo 3.1 (`veo-3.1-generate-preview`) lewat Worker. **Berbayar**: wajib centang izin API berbayar di ⚙ API + konfirmasi setiap klik. Batas Worker `VIDEO_DAILY_LIMIT` (default 4 klip/hari).
 - Video di-download dari Worker sebagai mp4 (tombol ⬇). Berkas Veo di sisi Google hanya tersimpan sementara; bila aplikasi dibuka ulang, tekan **▶ Muat video** (selama masih tersedia).
 - **Worker wajib di-deploy ulang** (endpoint baru `/api/video/start|status|file`). Tidak ada perubahan secret.
@@ -154,3 +154,22 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 ## v44
 - **Gemini 429: audit & perbaikan.** Worker kini mengklasifikasi error asli Google (RPM/TPM/RPD/grounding/limit 0/billing/model/auth), retry terbatas (maks 2×, backoff+jitter / `retryDelay` Google; tidak untuk kuota harian), blok kuota sementara, anti-duplikat `X-Request-Id`, endpoint `/api/gemini-diagnose`. Frontend: pesan error informatif, **Model Pencarian Web** terpisah (bawaan gemini-2.5-flash) untuk permintaan ber-Google Search, tombol **🩺 Diagnosa Gemini** di ⚙ API. Lihat `PANDUAN-DIAGNOSA-GEMINI.md`. **Worker harus di-deploy ulang.**
+
+## v45
+- **Jaket Lennon dirapikan:** lapel dibuat lebih ramping, kerah dan ban pinggang selaras dengan jaket agen lain, tepi depan jaket sedikit lebih terang agar terbaca, resleting miring perak, paku di lapel, dan dua saku pinggul miring (menggantikan lapel/kerah lebar dan aksen yang tumpang tindih).
+- **List kantong semua agen** (flap saku dada George/Paul/Adit dan list zip saku Lennon) kini **putih transparan 50%** sehingga menyatu dengan kain.
+
+## v46
+- **Gambar komik Paul pindah ke Cloudflare Workers AI** (`@cf/black-forest-labs/flux-1-schnell`, ada Free Tier) sehingga tidak lagi memakai kuota gambar Gemini. Worker punya rute baru `POST /api/image` (cek PIN, batas harian `IMAGE_DAILY_LIMIT` default 100, tipe gambar dideteksi dari isi: JPEG/PNG/WebP). `wrangler.toml` menambah `[ai] binding = "AI"`.
+- `generatePanelImage` memakai URL Worker aktif, tetap lewat antrean/cooldown/`AIError`. Prompt dibuat bahasa Inggris, gaya flat pastel ceria, **tanpa teks/dialog di gambar**; kutipan dialog di brief Paul dibuang otomatis. Foto referensi Mili tidak dipakai (FLUX schnell hanya teks→gambar); Mili dideskripsikan lewat kata-kata.
+- Panduan: `PANDUAN-GAMBAR-FLUX.md`. **Wajib deploy ulang worker.js + wrangler.toml.**
+
+## v47
+- **Semua tanaman dihapus** (tanaman hias di lounge dan tanaman hijau di dinding kanan). Lampu berdiri tetap.
+- **Dua jendela tengah di dinding belakang dihapus**; papan logo kooala.inc dipindah ke sana (di tengah antara dua sekat kaca). Ukuran dan tinggi papan sama seperti sebelumnya; hanya posisinya yang berubah.
+
+## v48
+- **Hapus task** di tab 📝 Task tiap agen: tombol 🗑 Hapus di setiap kartu task, plus bar 🧹 Hapus selesai / 🧹 Hapus gagal / 🗑 Hapus semua (dua ketukan untuk konfirmasi). Task yang sedang dikerjakan tidak ikut terhapus. Hasil di tab 📂 Hasil tidak ikut terhapus.
+
+## v49
+- **Tema gelap kooala.inc:** seluruh UI (jam, tombol HUD, roster, panel chat, Task/Hasil, pengaturan API/PIN/Key, Data Tim, grup, menu, toast) memakai charcoal + kuning logo (#f9e82c) yang modern dan elegan; tombol utama kuning bertulisan gelap. Semua gaya tema ada di blok "v49" paling bawah css/style.css (hapus blok itu untuk kembali ke tema terang).
