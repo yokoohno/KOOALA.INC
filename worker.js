@@ -441,6 +441,38 @@ async function readSheet(env, id, range) {
   return j.values || [];
 }
 
+/* ---------- Gambar komik: Cloudflare Workers AI (FLUX.1 schnell, ada Free Tier) ---------- */
+const IMG_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+function sniffMime(b64) {                                   // jangan menebak PNG: FLUX schnell biasanya mengembalikan JPEG
+  if (b64.startsWith('iVBOR')) return 'image/png';
+  if (b64.startsWith('/9j/')) return 'image/jpeg';
+  if (b64.startsWith('UklGR')) return 'image/webp';
+  return 'image/jpeg';
+}
+function bytesToB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+async function imageGenerate(request, env) {
+  if (!env.AI) return err(request, env, 'Workers AI belum aktif: tambahkan [ai] binding = "AI" di wrangler.toml lalu jalankan wrangler deploy ulang.', 500);
+  let body; try { body = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON.', 400); }
+  const prompt = String((body && body.prompt) || '').trim().slice(0, 2048);
+  if (!prompt) return err(request, env, 'prompt kosong.', 400);
+  const steps = Math.min(8, Math.max(1, Math.round(Number(body.steps) || 4)));
+  const lim = Number(env.IMAGE_DAILY_LIMIT || 100);
+  if ((await bump(env, 'img:' + todayISO(), 90000)) > lim) return reply(request, env, { error: 'Batas gambar harian di Worker tercapai (IMAGE_DAILY_LIMIT ' + lim + '). Coba lagi besok.', code: 'worker_limit' }, 429);
+  try {
+    const out = await env.AI.run(IMG_MODEL, { prompt, steps });
+    let b64 = out && typeof out === 'object' && typeof out.image === 'string' ? out.image : '';
+    if (!b64 && out instanceof ReadableStream) b64 = bytesToB64(new Uint8Array(await new Response(out).arrayBuffer()));
+    if (!b64 && out instanceof Uint8Array) b64 = bytesToB64(out);
+    if (!b64) return err(request, env, 'Workers AI tidak mengembalikan gambar.', 502);
+    return reply(request, env, { image: 'data:' + sniffMime(b64) + ';base64,' + b64, model: IMG_MODEL });
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/limit|quota|neurons|capacity|3036|4006/i.test(m)) return reply(request, env, { error: 'Kuota gratis Workers AI hari ini habis (' + m.slice(0, 120) + '). Reset 00:00 UTC (07:00 WIB).', code: 'quota' }, 429);
+    if (/NSFW|flagged|safety/i.test(m)) return err(request, env, 'Prompt ditolak filter keamanan model. Ubah deskripsi panel.', 422);
+    return err(request, env, 'Workers AI gagal: ' + m.slice(0, 200), 502);
+  }
+}
+
 /* ---------- router ---------- */
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '') || '/', method = request.method;
@@ -464,6 +496,7 @@ async function route(request, env) {
   }
 
   if (method === 'POST' && path === '/api/gemini-diagnose') return geminiDiagnose(request, env);
+  if (method === 'POST' && path === '/api/image') return imageGenerate(request, env);
   if (method === 'POST' && path === '/api/video/start') return veoStart(request, env);
   if (method === 'POST' && path === '/api/video/status') return veoStatus(request, env);
   if (method === 'POST' && path === '/api/video/file') return veoFile(request, env);
