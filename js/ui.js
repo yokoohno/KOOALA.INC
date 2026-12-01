@@ -68,11 +68,11 @@
     $('#clockDot').className = 'dot d-' + status.mode;
   };
 
-  /* bar atas: hanya "Semua" (reset kamera & tutup panel), plus tombol Grup dan API di baris jam */
+  /* bar atas: hanya "View" (reset kamera & tutup panel), plus tombol Grup dan API di baris jam */
   U.renderRoster = function () {
     const box = $('#roster'); box.replaceChildren();
     box.append(h('button', { class: 'chip emp all' + (ui.type ? '' : ' on'), onclick: () => U.closePanel() },
-      h('span', { class: 'all-ico', text: '🏢' }), h('span', { class: 'chip-name', text: 'Semua' })));
+      h('span', { class: 'all-ico', text: '🏢' }), h('span', { class: 'chip-name', text: 'View' })));
     const gb = $('#groupBadge'); gb.hidden = !unread.group; gb.textContent = unread.group;
   };
 
