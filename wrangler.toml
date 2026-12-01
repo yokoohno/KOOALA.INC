@@ -12,10 +12,6 @@ region = "gcp:us-east4"
 ALLOWED_ORIGIN = "https://USERNAME.github.io"
 VAPID_SUBJECT = "mailto:EMAIL_ANDA@example.com"
 
-# Workers AI (gambar komik Paul, FLUX.1 schnell, Free Tier). Wajib agar env.AI aktif.
-[ai]
-binding = "AI"
-
 # Cron harian 00:00 UTC = 07:00 WIB
 [triggers]
 crons = ["0 0 * * *"]
