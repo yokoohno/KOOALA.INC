@@ -220,3 +220,92 @@ em.src{display:inline-block;margin:0 1px;line-height:1.5}
 .dg-row.ok{border-left-color:#3fb67a}.dg-row.bad{border-left-color:#e0613f;background:#fff4ef}
 .dg-row b{font-size:13.5px;word-break:break-all}.dg-row small{font-size:12px;color:var(--muted);line-height:1.4;word-break:break-word}
 .dg-bad{color:#c0334d;font-size:13px;margin:0}
+
+.task-bar{margin:0 0 8px}.task>.mini{margin-top:8px;margin-right:6px}.mini.armed{background:#ffe3e3;border-color:#e57373;color:#b71c1c}
+
+/* ===== v49: tema gelap kooala.inc (charcoal + kuning logo) — semua override ada di blok ini ===== */
+:root{
+  color-scheme:dark;
+  --ink:#f3f2ea; --muted:#9a9ca6; --card:#1b1d22; --line:rgba(255,255,255,.09); --accent:#f9e82c;
+  --bg2:#23262d; --bg3:#2b2e36; --bgin:#14151a; --glass:rgba(24,26,31,.82); --yel:#f9e82c; --yel-ink:#17170c; --yel-soft:rgba(249,232,44,.14);
+}
+html,body{color:var(--ink)}
+.chip,.pill,.icon-btn{background:var(--glass);color:var(--ink);box-shadow:0 2px 12px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.chip:hover,.pill:hover{box-shadow:0 2px 12px rgba(0,0,0,.4),inset 0 0 0 1px rgba(249,232,44,.4)}
+.clock-main small,.chip-txt small{color:var(--muted)}
+.dot{box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+.chip.emp.on{background:#24272e;border-color:var(--c,var(--yel))}
+.pill.alert{background:#3a3210;box-shadow:0 0 0 2px var(--yel),0 2px 12px rgba(0,0,0,.4)}
+.sim-menu,.p-menu,.sugg,.banner,.nogl{background:#1f2127;color:var(--ink);box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08)}
+.sim-opt,.p-mi{background:var(--bg2);color:var(--ink)}
+.sim-opt.on{background:var(--yel-soft);color:var(--yel);box-shadow:inset 0 0 0 1px rgba(249,232,44,.5)}
+.p-mi.armed{background:#3a2a14;outline:2px solid var(--yel)}
+.panel{background:var(--card);color:var(--ink);box-shadow:0 14px 44px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.07)}
+.p-head{border-bottom:2px solid var(--c,var(--yel))}
+.avatars .avatar{border-color:var(--card)}
+.x{background:var(--bg2);color:var(--ink)}
+.tab{background:var(--bg2);color:var(--muted)}
+.tab.on{background:var(--bg3);color:var(--ink);box-shadow:inset 0 -3px 0 var(--yel)}
+.p-foot{background:var(--card);border-top-color:var(--line)}
+.msg.boss .bub{background:var(--yel);color:var(--yel-ink)}
+.msg.emp .bub{background:var(--bg2);color:var(--ink)}
+.msg.sys .bub{background:#33290f;color:#f1d98a}
+.who em{color:#f0b35a}
+.mention{background:rgba(0,0,0,.14)}
+.bub.dots i{background:#7e8294}
+textarea,input[type=text],input[type=url],input[type=password],select{background:var(--bgin);border-color:rgba(255,255,255,.12);color:var(--ink)}
+textarea::placeholder,input::placeholder{color:#767988}
+textarea:focus,input:focus,select:focus{border-color:var(--yel);box-shadow:0 0 0 3px rgba(249,232,44,.16)}
+.send,.primary{background:var(--yel);color:var(--yel-ink)}
+.send:active,.primary:active{filter:brightness(.92)}
+.primary.ghost{background:var(--bg2);color:var(--ink)}
+.primary.danger:not(:disabled),.mini.danger{color:#ff8a9c}
+.qtag{background:color-mix(in srgb,var(--c) 30%,#1b1d22);color:var(--ink)}
+.sg{background:color-mix(in srgb,var(--c) 22%,#1f2127);color:var(--ink)}
+.mini{background:var(--bg2);color:var(--ink)}
+.mini:active{background:var(--bg3)}
+.mini.armed{background:#3d1f22;border-color:#e57373;color:#ffb3b3}
+.task,.work{background:var(--bg2)}
+.task-from{color:#b9c0e6}
+.pill-s{background:var(--bg3);color:var(--ink)}
+.pill-s.working{background:#4a3010;color:#ffb866}.pill-s.done{background:#14382a;color:#6fe0a4}.pill-s.failed{background:#451a24;color:#ff93a6}
+.err,.panel-err{background:#3a1b22;color:#ff9aab}
+.kchip{background:var(--bg2);color:var(--ink)}
+.kchip.on{background:var(--yel);color:var(--yel-ink)}
+.kchip.toggle{background:var(--yel-soft);color:var(--yel)}.kchip.toggle.on{background:var(--yel);color:var(--yel-ink)}
+.tagx{background:var(--bg3);color:var(--ink)}
+.tagx.seed{background:#2f2650;color:#c9b8ff}.tagx.sim{background:#3d3010;color:#f4cf72}.tagx.qc.ok{background:#14382a;color:#6fe0a4}.tagx.qc.bad{background:#451a24;color:#ff93a6}
+.modal{background:rgba(6,7,10,.68)}
+.modal-card{background:#1b1d22;color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.08)}
+.check{background:var(--bg2)}.check.warn{background:#33290f}
+.set-status.ok{color:#6fe0a4}.set-status.bad{color:#ff93a6}
+.toast{background:#2b2e36;color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.55),inset 0 0 0 1px rgba(249,232,44,.35)}
+.n8n-box{background:var(--bg2);border-color:var(--line)}
+.panel-card,.vid-card{background:var(--bg2);border-color:var(--line)}
+.panel-card img{background:#14151a}
+.ref-prev{border-color:var(--line)}
+.vids-note{color:var(--muted)}
+.tabs .tab{background:var(--bg2);color:var(--muted)}
+.tab.on{background:var(--bg3);color:var(--ink)}
+.dt-pane textarea,.dt-pane input[type=text],.dt-pane select{background:var(--bgin);border-color:rgba(255,255,255,.12);color:var(--ink)}
+.dt-wrap{border-color:var(--line)}
+.dt th{background:#262930;color:var(--ink)}
+.dt td{border-top-color:var(--line)}
+.dt td input{background:var(--bgin);color:var(--ink)}
+.dt td input:focus{border-color:var(--yel);background:#101115}
+.bd{background:var(--bg3);color:var(--ink)}.bd.ok{background:#14382a;color:#6fe0a4}.bd.soon{background:#46330f;color:#ffc76b}.bd.bad{background:#451a24;color:#ff93a6}
+.rem-item{background:#33290f;color:#f1d98a}
+.lib-row{background:var(--bg2)}.lib-row.folder{background:var(--bg3)}
+.lib-pre{background:var(--bgin);border-color:var(--line);color:var(--ink)}
+.lib-name small{color:var(--muted)}
+em.src,.src-block{color:var(--muted)}
+em.src a,.src-block a{text-decoration-color:#5d6070}
+.src-block{border-top-color:rgba(255,255,255,.14)}
+.msg.boss em.src,.msg.boss em.src a{color:#4a470f}
+.empty-chat b{color:var(--ink)}
+.dg-row{background:var(--bg2);border-left-color:#7d8cff}.dg-row.ok{border-left-color:#3fb67a}.dg-row.bad{border-left-color:#e0613f;background:#35201c}
+.dg-bad{color:#ff93a6}
+.work-body,.work-title,.task-text{color:var(--ink)}
+a{color:var(--yel)}
+::selection{background:rgba(249,232,44,.35)}
+@supports(scrollbar-color:auto){.p-body,.modal-card,.lib-list,.dt-wrap{scrollbar-color:#3b3e48 transparent}}
