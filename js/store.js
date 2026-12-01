@@ -95,6 +95,12 @@
       const t = state.tasks.find((x) => x.id === id); if (!t) return null;
       Object.assign(t, patch); save(); KO.bus.emit('tasks', t); return t;
     },
+    /* hapus task (yang sedang 'working' tidak ikut dihapus). Hasil di tab Hasil tidak disentuh. */
+    removeTasks(pred) {
+      const before = state.tasks.length;
+      state.tasks = state.tasks.filter((t) => t.status === 'working' || !pred(t));
+      const n = before - state.tasks.length; if (n) { save(); KO.bus.emit('tasks', null); } return n;
+    },
     addWork(w) {
       const work = Object.assign({ id: KO.uid(), t: Date.now() }, w);
       state.works.unshift(work); save(); KO.bus.emit('works', work); return work;

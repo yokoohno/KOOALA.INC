@@ -305,6 +305,21 @@
   function renderTasks(b) {
     const tasks = KO.store.state.tasks.filter((t) => t.emp === ui.id);
     if (!tasks.length) { b.append(h('div', { class: 'empty' }, h('div', { class: 'big', text: '📝' }), 'Belum ada task untuk ' + refs.emp.name + '.', h('br'), 'Tulis di bawah — hasilnya masuk ke tab Hasil.')); return; }
+    /* bar bersih-bersih: dua ketukan (konfirmasi di halaman, tanpa confirm()) */
+    const mk = (label, pred, armLabel) => {
+      const n = tasks.filter((t) => t.status !== 'working' && pred(t)).length;
+      if (!n) return null;
+      let timer = 0;
+      const btn = h('button', { class: 'mini', type: 'button', text: label + ' (' + n + ')' });
+      btn.onclick = () => {
+        if (!timer) { btn.classList.add('armed'); btn.textContent = '⚠ Yakin hapus ' + n + '? Ketuk lagi'; timer = setTimeout(() => { timer = 0; btn.classList.remove('armed'); btn.textContent = label + ' (' + n + ')'; }, 5000); return; }
+        clearTimeout(timer); const emp = ui.id;
+        const k = KO.store.removeTasks((t) => t.emp === emp && pred(t)); U.toast('🗑 ' + k + ' task dihapus' + (armLabel || '') + '.');
+      };
+      return btn;
+    };
+    const bar = [mk('🧹 Hapus selesai', (t) => t.status === 'done'), mk('🧹 Hapus gagal', (t) => t.status === 'failed'), mk('🗑 Hapus semua', () => true, ' (yang sedang dikerjakan tetap jalan)')].filter(Boolean);
+    if (bar.length) b.append(h('div', { class: 'acts task-bar' }, ...bar));
     tasks.forEach((t) => {
       const card = h('div', { class: 'task ' + t.status },
         h('div', { class: 'task-top' }, h('span', { class: 'pill-s ' + t.status, text: (t.status === 'working' ? '⚙ ' : '') + STATUS_LABEL[t.status] }),
@@ -315,6 +330,14 @@
       if (t.status === 'done') {
         if (t.error) card.append(h('div', { class: 'err', text: '⚠ API gagal, ditampilkan simulasi: ' + t.error }));
         card.append(h('button', { class: 'mini', onclick: () => { ui.tab = 'works'; ui.kind = t.kind; ui.expanded[t.workId] = true; buildPanel(); }, text: '📂 Buka hasil' }));
+      }
+      if (t.status !== 'working') {                                    // hapus satu task (dua ketukan)
+        let tm = 0; const del = h('button', { class: 'mini', type: 'button', text: '🗑 Hapus' });
+        del.onclick = () => {
+          if (!tm) { del.textContent = '⚠ Yakin? Ketuk lagi'; tm = setTimeout(() => { tm = 0; del.textContent = '🗑 Hapus'; }, 4000); return; }
+          clearTimeout(tm); KO.store.removeTasks((x) => x.id === t.id); U.toast('🗑 Task dihapus.');
+        };
+        card.append(del);
       }
       b.append(card);
     });
