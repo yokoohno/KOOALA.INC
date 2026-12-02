@@ -521,10 +521,17 @@
     }
     const bs = new T.Group(); bs.position.set(-15.0, 0, ROOM.z0 + 0.7); scene.add(bs); bookshelf(bs, 4.0);   // rak buku di dinding belakang (lounge)
 
-    /* --- meja kecil di sisi Art Director (sketsa + cangkir) --- */
-    box(null, 1.6, 0.16, 1.4, -6.5, 1.5, -10.6, '#e8c99b'); box(null, 1.4, 1.42, 1.2, -6.5, 0.71, -10.6, '#d4b283');
-    box(null, 0.9, 0.12, 0.7, -6.85, 1.64, -10.6, '#ff9ec4');
-    box(null, 0.4, 0.4, 0.4, -6.0, 1.78, -10.5, '#ffffff'); box(null, 0.3, 0.05, 0.3, -6.0, 1.98, -10.5, '#6b4423');
+    /* --- meja kecil + printer mini (belakang Mili), menempel sekat kaca x −8.4 --- */
+    {
+      const dx = GLASS_X2 + 0.08 + 0.9, dz = -10.6, wd = '#e8c99b', lg = '#b98450';      // sisi kiri meja nempel sekat
+      box(null, 1.8, 0.16, 1.3, dx, DESK_Y - 0.08, dz, wd);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach((p) => box(null, 0.16, DESK_Y - 0.16, 0.16, dx + p[0] * 0.78, (DESK_Y - 0.16) / 2, dz + p[1] * 0.5, lg));
+      const py = DESK_Y;                                                                  // printer mini
+      box(null, 1.0, 0.4, 0.8, dx - 0.1, py + 0.2, dz, '#f2f2f6');
+      box(null, 1.0, 0.12, 0.8, dx - 0.1, py + 0.46, dz, '#d7dbe4');
+      box(null, 0.7, 0.04, 0.5, dx - 0.1, py + 0.54, dz - 0.05, '#ffffff', { cast: false });   // kertas keluar
+      box(null, 0.22, 0.06, 0.04, dx + 0.28, py + 0.3, dz + 0.41, null, { mat: basic(0x7bed9f), cast: false });   // lampu indikator
+    }
 
     /* --- pantry + mesin kopi (dinding belakang, tengah-kanan) --- */
     const PZ = PANTRY.z, PX = PANTRY.x;
@@ -631,7 +638,6 @@
     }
     // semua tanaman dihapus (flowerPlant/plant tidak dipanggil lagi)
     //                                            // tanaman hias warna-warni pindah ke sudut bekas tanaman hijau (lounge)
-    floorLamp(ROOM.x1 - 1.2, -1.0, -0.9);   // lampu berdiri menggantikan pohon di dinding kanan (z −1, antara jendela & papan logo)
   }
   /* meja diskusi bundar (kayu terang) + 4 kursi abu-abu menghadap meja */
   function meetingSet() {
@@ -821,9 +827,10 @@
     return g;
   }
   /* sekat meja kaca bening berbingkai aluminium hitam: memisahkan zona Tim Kreatif (kiri) dari Bhola & Adit (kanan); wajah tetap terlihat */
-  function buildDeskGlass() {
-    const x = ROW_X0 + 2 * SLOT_W, z0 = ROW_ZB - DESK_D / 2 - 0.1, z1 = ROW_ZF + DESK_D / 2 + 0.1, len = z1 - z0, H = 1.15;
-    const g = new T.Group(); g.position.set(x, 0, (z0 + z1) / 2); scene.add(g);
+  function buildDeskGlass(px, pz, len, rotY) {
+    const x = px === undefined ? ROW_X0 + 2 * SLOT_W : px, z0 = ROW_ZB - DESK_D / 2 - 0.1, z1 = ROW_ZF + DESK_D / 2 + 0.1, H = 1.15;
+    len = len || (z1 - z0);
+    const g = new T.Group(); g.position.set(x, 0, pz === undefined ? (z0 + z1) / 2 : pz); g.rotation.y = rotY || 0; scene.add(g);
     const glass = new T.MeshStandardMaterial({ color: 0xcfe8f1, transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0, depthWrite: false });
     const pane = new T.Mesh(new T.BoxGeometry(0.05, H - 0.12, len - 0.14), glass); pane.position.set(0, DESK_Y + 0.06 + (H - 0.12) / 2, 0); pane.renderOrder = 3; g.add(pane);
     const AL = '#16181f', fr = (w, h, d, px, py, pz) => box(g, w, h, d, px, py, pz, AL, { cast: false });
@@ -841,6 +848,7 @@
     buildDeskRow(false, ['paul', 'george', 'adit']);
     buildDesk(1.0, 4.8, false, KO.byId('yokoono'), 4.8, -Math.PI / 2, 0);  // meja YokoOno: pas 1 PC, diputar menghadap timur; sumbu panjang di sepanjang z 2.7…6.9, x −1.4…1.0 (meja tim mulai x 1.2)
     buildDeskGlass();
+    buildDeskGlass(ROW_X0 + 0.05);                                                                      // sekat kaca kecil (searah sekat Adit) memisahkan meja YokoOno dari meja Lennon & Paul
     KO.TEAM.forEach((e) => { const s = seatOf(e.id), L = LAYOUT[e.id]; chair(s.x, s.z, CHAIR_COLOR, L.yaw !== undefined ? L.yaw : (L.back ? Math.PI : 0)); });
   }
   /* kursi GAMING (voxel): sandaran tinggi berbentuk bucket dengan sayap samping, bantal kepala & pinggang beraksen warna, sandaran tangan, dudukan sporty + dasar 5 kaki beroda.

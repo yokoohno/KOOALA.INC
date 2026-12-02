@@ -108,6 +108,7 @@
     const group = ui.type === 'group';
     const emp = group ? null : KO.byId(ui.id);
     if (ui.tab === 'threads' && !(emp && emp.id === 'yokoono')) ui.tab = 'chat';          // tab Threads hanya milik YokoOno
+    if ((ui.tab === 'task' || ui.tab === 'works') && emp && emp.id === 'yokoono') ui.tab = 'chat';   // YokoOno tidak punya tab Task/Hasil
     const head = h('div', { class: 'p-head', style: '--c:' + (emp ? emp.color : '#bfe3ff') },
       group ? h('div', { class: 'avatars' }, KO.TEAM.map((e) => avatar(e, 30))) : avatar(emp, 48),
       h('div', { class: 'p-title' },
@@ -116,7 +117,7 @@
       group || ui.tab === 'chat' ? h('button', { class: 'x kebab', 'aria-label': 'Menu chat', 'aria-haspopup': 'true', onclick: (ev) => { ev.stopPropagation(); const mn = $('#pMenu'); if (mn) mn.hidden = !mn.hidden; }, text: '⋯' }) : null,
       h('button', { class: 'x', 'aria-label': 'Tutup', onclick: U.closePanel, text: '✕' }));
     const tabs = h('div', { class: 'p-tabs', hidden: group });
-    [['chat', '💬 Chat'], ['task', '📝 Task'], ['works', '📂 Hasil']].concat(emp && emp.id === 'yokoono' ? [['threads', '📣 Threads']] : []).forEach(([k, label]) => {
+    (emp && emp.id === 'yokoono' ? [['chat', '💬 Chat'], ['threads', '📣 Threads']] : [['chat', '💬 Chat'], ['task', '📝 Task'], ['works', '📂 Hasil']]).forEach(([k, label]) => {
       tabs.append(h('button', { class: 'tab' + (ui.tab === k ? ' on' : ''), 'data-tab': k, onclick: () => { ui.tab = k; ui.prefill = null; buildPanel(); } }, label));
     });
     const body = h('div', { class: 'p-body' });
