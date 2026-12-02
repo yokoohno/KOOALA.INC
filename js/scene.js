@@ -538,12 +538,20 @@
     box(null, 5.4, DESK_Y - 0.1, 1.8, PX, (DESK_Y - 0.1) / 2, PZ, '#f2f2f6');            // meja pantry: permukaan setinggi meja kerja (DESK_Y)
     box(null, 5.6, 0.2, 2.0, PX, DESK_Y - 0.1, PZ, '#8d7a64');
     const cm = new T.Group(); cm.position.set(PX, DESK_Y, PZ); scene.add(cm);
-    box(cm, 1.8, 2.2, 1.2, 0, 1.1, 0, '#d9534f'); box(cm, 1.9, 0.3, 1.3, 0, 2.3, 0, '#2f3340');
-    box(cm, 1.2, 0.9, 0.1, 0, 1.35, 0.62, '#2f3340', { cast: false });
-    box(cm, 0.15, 0.15, 0.15, -0.3, 1.5, 0.7, null, { mat: basic(0x7bed9f), cast: false });
-    box(cm, 0.15, 0.15, 0.15, 0.1, 1.5, 0.7, null, { mat: basic(0xffd166), cast: false });
-    box(cm, 0.7, 0.5, 0.7, 0, 0.55, 0.45, '#ffffff'); box(cm, 0.55, 0.06, 0.55, 0, 0.8, 0.45, '#6b4423');
-    makeSteam(cm, 0, 1.15, 0.45, 0.55, 1.3, 5, () => anyOpen);
+    /* mesin espresso modern (generik): bodi hitam doff kotak, panel kontrol dengan 2 knob + lampu, satu group head, portafilter, steam wand, baki tetes baja */
+    const STEEL = '#9aa1ac', BLK = '#1b1c21';
+    box(cm, 2.0, 0.2, 1.4, 0, 0.1, 0.1, STEEL); box(cm, 1.76, 0.05, 1.16, 0, 0.22, 0.1, '#2a2c33', { cast: false });          // baki tetes + grid
+    for (let i = -3; i <= 3; i++) box(cm, 0.05, 0.03, 1.1, i * 0.24, 0.26, 0.1, '#6d7280', { cast: false });                  // celah grid
+    box(cm, 1.8, 1.85, 0.95, 0, 1.12, -0.2, BLK);                                                                              // bodi
+    box(cm, 1.9, 0.14, 1.05, 0, 2.1, -0.2, '#2a2c33');                                                                         // penutup atas
+    box(cm, 1.5, 0.62, 0.08, 0, 1.68, 0.3, '#2a2d34', { cast: false });                                                         // panel kontrol
+    [-0.5, 0.5].forEach((kx) => { box(cm, 0.34, 0.34, 0.12, kx, 1.68, 0.38, STEEL, { cast: false }); box(cm, 0.06, 0.2, 0.14, kx, 1.7, 0.39, '#17181c', { cast: false }); });   // knob
+    box(cm, 0.12, 0.12, 0.1, -0.1, 1.9, 0.36, null, { mat: basic(0x7bed9f), cast: false });                                    // lampu siap
+    box(cm, 0.12, 0.12, 0.1, 0.12, 1.9, 0.36, null, { mat: basic(0xffd166), cast: false });                                    // lampu pemanas
+    box(cm, 0.34, 0.34, 0.06, -0.62, 1.1, 0.3, '#b3b9c3', { cast: false }); box(cm, 0.04, 0.16, 0.08, -0.62, 1.13, 0.31, '#d7263d', { cast: false });   // pressure gauge
+    box(cm, 0.56, 0.4, 0.56, 0, 1.25, 0.12, STEEL);                                                                            // group head
+    box(cm, 0.46, 0.16, 0.46, 0, 0.99, 0.2, '#2a2a30'); box(cm, 0.2, 0.18, 0.86, 0, 0.99, 0.72, '#111216');                   // basket + gagang portafilter
+    box(cm, 0.08, 0.95, 0.08, 0.82, 1.0, 0.35, STEEL); box(cm, 0.08, 0.08, 0.34, 0.82, 0.52, 0.5, STEEL);                      // steam wand
     box(null, 0.5, 0.5, 0.5, PX - 2.1, DESK_Y + 0.25, PZ, '#ffffff'); box(null, 0.4, 0.05, 0.4, PX - 2.1, DESK_Y + 0.52, PZ, '#6b4423');
     makeSteam(scene, PX - 2.1, DESK_Y + 0.8, PZ, 0.45, 1.1, 4, () => anyOpen);
     box(null, 0.5, 0.5, 0.5, PX + 2.1, DESK_Y + 0.25, PZ, '#ffd166');
