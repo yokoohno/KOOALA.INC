@@ -191,3 +191,12 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 ## v54
 - **Tab 📣 Threads YokoOno jadi alur 2 tahap:** kartu biodata dihapus dan diganti panel **Preview Draft** (textarea bisa diedit, penghitung `n / 500 karakter` merah bila lebih, cek kata “asuransi”). **Generate Draft Threads** → `{action:"preview", topic}` ke n8n → `{draft, resumeUrl}`; lalu **Regenerate** atau **Approve & Publish ke Threads** (dua ketukan) mengirim isi textarea ke `resumeUrl`/webhook n8n. Draft direset setelah sukses, dipertahankan bila gagal. Worker memvalidasi `resumeUrl` (https, host sama dengan webhook), batas 500 karakter, batas harian preview/publish. Format balasan n8n di `PANDUAN-YOKOONO.md`.
+
+## v55
+- **YokoOno:** sepatu boot dipendekkan setinggi betis; dress jadi tanpa lengan (tangan polos + tali bahu tipis).
+- **Semua meja agent digeser ±1.0 ke tembok kanan** (meja baris, meja Mili, meja Yoko, jalur, dan lampu ikut bergeser).
+- **Adit:** jaket dan sepatu warna blue denim.
+- **PC YokoOno = MacBook Neo warna citrus** dengan logo lingkaran beririsan (sama seperti laptop Mili & Lennon).
+
+- Logo laptop Yoko diganti ke lingkaran irisan.
+- **Meja Mili digeser ke kiri**, menempel dekat sekat kaca sofa (x −8.4); jalur keluar kursi ikut dipindah.
