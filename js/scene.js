@@ -975,6 +975,7 @@
       box(body, 2.04, 0.14, 1.04, 0, 0.07, 0, dk, { cast: false });                                                                                   // pinggang jaket
     }
   }
+  function gold2() { return '#f2c230'; }
   function makeChar(e) {
     const root = new T.Group(); scene.add(root);
     const body = new T.Group(); root.add(body);
@@ -994,6 +995,11 @@
       const sk = new T.Mesh(new T.BoxGeometry(2.15, 0.95, 1.25), new T.MeshLambertMaterial({ color: new T.Color(e.dress) })); sk.position.set(0, -0.05, 0); sk.castShadow = true; root.add(sk);
       box(root, 2.19, 0.08, 1.29, 0, -0.5, 0, '#2c2c34', { cast: false });
       box(body, 0.9, 0.12, 0.06, 0, 1.9, 0.53, '#f4f4f8', { cast: false });
+      const gold = '#f2c230';                                                           // kalung emas: rantai V + liontin
+      box(body, 0.74, 0.05, 0.05, 0, 1.78, 0.54, gold, { cast: false });
+      box(body, 0.42, 0.05, 0.05, 0, 1.66, 0.54, gold, { cast: false });
+      box(body, 0.05, 0.16, 0.05, -0.3, 1.72, 0.54, gold, { cast: false }); box(body, 0.05, 0.16, 0.05, 0.3, 1.72, 0.54, gold, { cast: false });
+      box(body, 0.16, 0.16, 0.07, 0, 1.54, 0.55, gold, { cast: false }); box(body, 0.07, 0.07, 0.08, 0, 1.54, 0.55, '#e84a6f', { cast: false });   // liontin + permata
     }
     const back = canvasTex(128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = '600 ' + (e.name.length > 6 ? 20 : 26) + 'px Fredoka, system-ui'; x.textAlign = 'center'; x.fillText(e.name.toUpperCase(), w / 2, 40); }).tex;
     const bp = new T.Mesh(new T.PlaneGeometry(1.8, 0.9), new T.MeshBasicMaterial({ map: back, transparent: true }));
@@ -1027,6 +1033,9 @@
     }
     if (e.look === 'adit') {                                   // topi New Era 59FIFTY merah: mahkota kotak tinggi + visor datar + stiker emas/putih
       hb(0.2, 0.5, 1.3, -0.7, 0.95, -0.05); hb(0.2, 0.5, 1.3, 0.7, 0.95, -0.05); hb(1.42, 0.5, 0.22, 0, 0.95, -0.68);
+      hb(0.2, 0.42, 0.9, -0.71, 0.55, 0.08); hb(0.2, 0.42, 0.9, 0.71, 0.55, 0.08);          // mullet: sisi pendek menutup telinga
+      hb(1.44, 0.9, 0.28, 0, 0.45, -0.72); hb(1.2, 0.62, 0.28, 0, -0.1, -0.74); hb(0.84, 0.42, 0.26, 0, -0.5, -0.74);   // mullet: bagian belakang panjang meruncing ke bahu
+      hb(0.3, 0.5, 0.3, -0.58, 0.1, -0.7); hb(0.3, 0.5, 0.3, 0.58, 0.1, -0.7);                                          // helai samping belakang
       const red = '#d92b2b';
       box(head, 1.5, 0.72, 1.5, 0, 1.56, 0, red);
       box(head, 1.52, 0.14, 1.52, 0, 1.2, 0, '#b81f1f');                                   // pita bawah
@@ -1046,6 +1055,12 @@
       return p;
     }
     const armL = arm(-1), armR = arm(1);
+    if (e.look === 'yoko') {                                                            // jam tangan di pergelangan kiri: tali kulit gelap + bezel emas + dial
+      box(armL, 0.97, 0.16, 0.97, 0, -1.62, 0, '#2b2b33', { cast: false });
+      box(armL, 0.44, 0.4, 0.06, 0, -1.62, 0.5, gold2(), { cast: false });
+      box(armL, 0.34, 0.3, 0.07, 0, -1.62, 0.52, '#f4f4f8', { cast: false });
+      box(armL, 0.05, 0.14, 0.08, 0, -1.58, 0.53, '#1d2433', { cast: false });
+    }
     if (e.look === 'ringo') { box(armR, 0.2, 0.2, 0.96, 0, -1.7, 0, '#ffd166', { cast: false }); box(armL, 0.2, 0.2, 0.96, 0, -1.7, 0, '#cfd6e6', { cast: false }); }
     const mug = new T.Group(); mug.position.set(0, -2.0, 0.55); mug.visible = false; armR.add(mug);
     box(mug, 0.5, 0.6, 0.5, 0, 0, 0, '#ffffff'); box(mug, 0.4, 0.06, 0.4, 0, 0.3, 0, '#6b4423'); box(mug, 0.14, 0.3, 0.14, 0.34, 0, 0, '#ffffff');
@@ -1054,6 +1069,12 @@
     function leg(side) {
       const p = new T.Group(); p.position.set(side * 0.5, 0, 0); root.add(p);
       box(p, 0.95, 1.7, 0.95, 0, -0.85, 0, e.pants);
+      if (e.look === 'adit') {                                                          // celana cargo: kantong tempel besar di sisi luar paha + flap + kancing
+        box(p, 0.1, 0.7, 0.72, side * 0.52, -0.95, 0.02, '#ad4a27', { cast: false });
+        box(p, 0.12, 0.16, 0.76, side * 0.52, -0.64, 0.02, '#b9532d', { cast: false });
+        box(p, 0.14, 0.08, 0.08, side * 0.53, -0.7, 0.02, '#e9c46a', { cast: false });
+        box(p, 0.08, 0.5, 0.05, side * 0.52, -0.95, 0.4, '#8f3d20', { cast: false });   // jahitan tepi depan kantong
+      }
       if (e.sock) box(p, 1.0, 0.5, 1.0, 0, -1.45, 0, e.sock);
       if (e.boot) box(p, 1.03, 0.8, 1.03, 0, -1.4, 0, e.boot, { cast: false });     // boot merah setinggi betis (pendek, di bawah lutut)
       box(p, 0.98, 0.5, 1.1, 0, -1.85, 0.08, e.shoe || '#2a2f3d');
