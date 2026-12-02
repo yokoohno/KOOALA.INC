@@ -316,3 +316,30 @@ a{color:var(--yel)}
 .pill.alert,#btnData.alert{background:var(--glass);box-shadow:0 2px 12px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.08)}
 .chip.all:hover,#btnData:hover,.pill:hover{box-shadow:0 2px 12px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.16)}
 #btnData:focus,#btnData:focus-visible,.chip.all:focus,.chip.all:focus-visible{outline:none}
+
+/* ===== v51: tombol View di samping jam (satu baris) ===== */
+.hud-row .roster{margin:0;padding:0;overflow:visible;flex:none}
+.hud-row .chip.emp.all{padding:9px 14px}
+
+/* ===== v51: panel YokoOno (profil + Auto-Post Threads) ===== */
+.yk-card{background:var(--bg2);border:1px solid var(--line);border-left:4px solid var(--c,#e63946);border-radius:16px;padding:12px;margin-bottom:12px}
+.yk-top{display:flex;align-items:center;gap:12px}.yk-id{display:flex;flex-direction:column}.yk-id b{font-size:18px}.yk-id small{color:var(--muted)}
+.yk-badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.yk-badge{background:var(--bg3);border-radius:999px;padding:4px 10px;font-size:12px}
+.yk-visual{margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
+.yk-status{min-height:20px;margin-top:10px;font-size:13px;line-height:1.4;border-radius:10px;padding:0}
+.yk-status.ok{color:#6fe0a4;padding:8px 10px;background:#14382a}.yk-status.bad{color:#ff93a6;padding:8px 10px;background:#3a1b22}.yk-status.loading{color:var(--yel)}
+.yk-status:empty{display:none}
+.primary.armed{background:#ffb703;color:#17170c}
+
+/* ===== v54: Threads — Preview & Edit Draft ===== */
+.yk-preview{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.yk-preview.has{border-color:rgba(247,233,43,.35)}
+.yk-ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}.yk-ph small{color:var(--muted);font-size:12px}
+.yk-empty{margin:0;padding:18px 6px;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.5}
+.yk-draft{width:100%;box-sizing:border-box;min-height:150px;resize:vertical;background:var(--bg3);color:inherit;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;line-height:1.5}
+.yk-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:8px;font-size:12.5px}
+.yk-count{color:var(--muted);font-variant-numeric:tabular-nums}.yk-count.over{color:#ff5d73;font-weight:700}
+.yk-check.ok{color:#6fe0a4}.yk-check.bad{color:#ffb4a2}
+.yk-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.yk-actions .primary{flex:1 1 150px}
+.yk-actions .primary:disabled{opacity:.45}
