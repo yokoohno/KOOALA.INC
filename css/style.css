@@ -343,3 +343,64 @@ a{color:var(--yel)}
 .yk-check.ok{color:#6fe0a4}.yk-check.bad{color:#ffb4a2}
 .yk-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.yk-actions .primary{flex:1 1 150px}
 .yk-actions .primary:disabled{opacity:.45}
+
+/* ===== v59: iOS/iPadOS "Liquid Glass" — frosted glass pada panel, bubble, input, modal, menu, chip =====
+   Cara tweak cepat: ubah variabel --g-* di blok :root di bawah ini (tidak perlu menyentuh aturan lain).
+   --g-blur-panel / --g-blur-chip : kekuatan blur (turunkan ke 14–18px bila iPad lama terasa berat)
+   --g-panel  : warna+transparansi kaca panel chat & modal (alpha .45 = lebih tembus, .75 = lebih pekat)
+   --g-card   : warna kaca kartu/bubble/tombol kecil · --g-line : garis tepi kaca · --g-hi : highlight atas */
+:root{
+  --g-blur-panel:26px; --g-blur-chip:14px; --g-sat:1.55;
+  --g-panel:rgba(20,22,28,.62); --g-pop:rgba(26,28,35,.84);
+  --g-card:rgba(255,255,255,.075); --g-card2:rgba(255,255,255,.13); --g-field:rgba(0,0,0,.26);
+  --g-line:rgba(255,255,255,.16); --g-hi:rgba(255,255,255,.24);
+  --g-shadow:0 18px 48px rgba(0,0,0,.45);
+  --bg2:var(--g-card); --bg3:var(--g-card2); --bgin:var(--g-field);
+  --glass:rgba(26,28,35,.55);
+}
+/* permukaan kaca besar */
+.panel{background:var(--g-panel);-webkit-backdrop-filter:blur(var(--g-blur-panel)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur-panel)) saturate(var(--g-sat));border:1px solid var(--g-line);box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-hi)}
+.modal{background:rgba(6,8,12,.42);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.modal-card{background:var(--g-panel);-webkit-backdrop-filter:blur(var(--g-blur-panel)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur-panel)) saturate(var(--g-sat));border:1px solid var(--g-line);border-radius:26px;box-shadow:var(--g-shadow),inset 0 1px 0 var(--g-hi)}
+.sim-menu,.p-menu,.sugg,.banner,.nogl,.toast{background:var(--g-pop);-webkit-backdrop-filter:blur(var(--g-blur-chip)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur-chip)) saturate(var(--g-sat));border:1px solid var(--g-line);border-radius:18px;box-shadow:0 12px 34px rgba(0,0,0,.45),inset 0 1px 0 var(--g-hi)}
+/* HUD: chip, jam, tombol */
+.chip,.pill,.icon-btn{background:var(--glass);border:1px solid var(--g-line);-webkit-backdrop-filter:blur(var(--g-blur-chip)) saturate(var(--g-sat));backdrop-filter:blur(var(--g-blur-chip)) saturate(var(--g-sat));box-shadow:0 4px 16px rgba(0,0,0,.3),inset 0 1px 0 var(--g-hi)}
+.chip.emp.on{background:rgba(255,255,255,.16);border-color:var(--c,var(--g-line))}
+.chip.emp.all,.chip.emp.all.on,.pill.alert,#btnData.alert{border-color:var(--g-line);box-shadow:0 4px 16px rgba(0,0,0,.3),inset 0 1px 0 var(--g-hi)}
+.chip.emp.all.on{background:rgba(255,255,255,.16)}
+.chip:hover,.pill:hover,.chip.all:hover,#btnData:hover{background:rgba(255,255,255,.14);box-shadow:0 4px 16px rgba(0,0,0,.34),inset 0 1px 0 var(--g-hi)}
+/* header + tab segmented (gaya iOS) */
+.p-head{border-bottom:1px solid color-mix(in srgb,var(--c,#ffffff) 42%,transparent)}
+.p-tabs{gap:2px;margin:10px 12px 0;padding:3px;background:rgba(255,255,255,.07);border:1px solid var(--g-line);border-radius:13px}
+.p-tabs .tab{border-radius:10px;background:transparent;color:var(--muted);padding:8px 4px;box-shadow:none}
+.p-tabs .tab.on{background:rgba(255,255,255,.18);color:var(--ink);box-shadow:0 1px 6px rgba(0,0,0,.28),inset 0 1px 0 var(--g-hi)}
+.x{background:rgba(255,255,255,.12);border:1px solid var(--g-line);border-radius:50%}
+/* bubble chat: bersih, membulat, kontras jelas (tanpa blur per-bubble agar scroll tetap mulus) */
+.msg .bub{border-radius:20px;padding:10px 14px;box-shadow:0 1px 0 rgba(0,0,0,.18)}
+.msg.emp .bub{background:rgba(255,255,255,.11);border:1px solid var(--g-line);border-left:1px solid var(--g-line);box-shadow:inset 3px 0 0 var(--c,var(--yel)),inset 0 1px 0 var(--g-hi);border-bottom-left-radius:7px;color:var(--ink)}
+.msg.boss .bub{background:linear-gradient(180deg,rgba(252,240,70,.97),rgba(238,220,34,.95));border:1px solid rgba(255,255,255,.35);border-bottom-right-radius:7px;color:var(--yel-ink);box-shadow:0 4px 14px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.55)}
+.msg.sys .bub{background:rgba(249,232,44,.12);border:1px solid rgba(249,232,44,.25);color:#f3e6a6;border-radius:14px}
+/* input bar */
+.p-foot{background:rgba(255,255,255,.04);border-top:1px solid var(--g-line)}
+textarea,input[type=text],input[type=url],input[type=password],select{background:var(--g-field);border:1px solid var(--g-line);border-radius:20px;box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.composer textarea{padding:12px 16px}
+textarea:focus,input:focus,select:focus{border-color:rgba(249,232,44,.75);box-shadow:0 0 0 3px rgba(249,232,44,.18)}
+.send{border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+.primary{border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.5)}
+.primary.ghost,.mini,.kchip,.p-mi,.sim-opt{background:var(--g-card2);border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi)}
+.mini,.kchip{border-radius:999px}
+.primary.ghost{box-shadow:inset 0 1px 0 var(--g-hi)}
+.sim-opt.on,.kchip.on,.kchip.toggle.on{background:var(--yel);color:var(--yel-ink)}
+.badge{box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.35)}
+.tagx,.bd,.pill-s{border:1px solid var(--g-line)}
+/* kartu dalam panel */
+.task,.work,.panel-card,.vid-card,.check,.lib-row,.n8n-box,.yk-preview,.yk-card,.dg-row{border:1px solid var(--g-line);border-radius:18px;box-shadow:inset 0 1px 0 var(--g-hi)}
+.dt th{background:rgba(38,41,48,.92)}
+/* kompatibilitas: tanpa backdrop-filter, atau pengguna meminta transparansi dikurangi → permukaan solid */
+@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  :root{--g-panel:rgba(27,29,34,.97);--g-pop:rgba(31,33,39,.98);--glass:rgba(24,26,31,.92)}
+}
+@media (prefers-reduced-transparency:reduce){
+  :root{--g-panel:rgba(27,29,34,.98);--g-pop:rgba(31,33,39,.99);--glass:rgba(24,26,31,.95)}
+  .panel,.modal-card,.chip,.pill,.icon-btn,.sim-menu,.p-menu,.sugg,.banner,.nogl,.toast,.modal{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
