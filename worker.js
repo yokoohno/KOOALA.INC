@@ -473,6 +473,77 @@ async function imageGenerate(request, env) {
   }
 }
 
+/* ---------- YokoOno (Social Media Specialist): draft → approve → publish Threads lewat webhook n8n ----------
+   action "preview": n8n meracik naskah, balas JSON { draft, resumeUrl? }.
+   action "publish": kirim naskah final (boleh sudah diedit) ke resumeUrl n8n (node Wait) atau, bila tak ada, ke webhook utama.
+   Tanpa action: perilaku lama (langsung kirim perintah publish). */
+const YK_FIELDS = (b) => ({ agent: 'yokoono', role: 'Social Media Specialist', platform: 'threads', topic: String(b.topic == null ? '' : b.topic).replace(/\s+/g, ' ').trim().slice(0, 500) });
+function pickDraft(j) {                                      // n8n bisa membalas objek/array dengan nama kunci berbeda
+  if (Array.isArray(j)) j = j[0];
+  if (!j || typeof j !== 'object') return typeof j === 'string' ? j : '';
+  const v = j.draft || j.text || j.output || j.content || (j.data && (j.data.draft || j.data.text)) || (j.body && j.body.draft) || '';
+  return typeof v === 'string' ? v : '';
+}
+function pickResume(j) {
+  if (Array.isArray(j)) j = j[0];
+  if (!j || typeof j !== 'object') return '';
+  const v = j.resumeUrl || j.resume_url || j.resumeURL || (j.data && j.data.resumeUrl) || '';
+  return typeof v === 'string' ? v : '';
+}
+async function yokoonoPublish(request, env) {
+  const url = String(env.N8N_YOKOONO_WEBHOOK_URL || '').trim();
+  if (!url) return err(request, env, 'N8N_YOKOONO_WEBHOOK_URL belum diisi di Worker. Jalankan: npx wrangler secret put N8N_YOKOONO_WEBHOOK_URL', 500);
+  let target; try { target = new URL(url); } catch (e) { target = null; }
+  if (!target || target.protocol !== 'https:') return err(request, env, 'N8N_YOKOONO_WEBHOOK_URL harus berupa alamat https yang valid.', 500);
+  let b; try { b = await request.json(); } catch (e) { return err(request, env, 'Body harus JSON.', 400); }
+  b = b && typeof b === 'object' ? b : {};
+  if (String(b.agent || 'yokoono').toLowerCase() !== 'yokoono') return err(request, env, 'agent harus "yokoono".', 400);
+  if (String(b.platform || 'threads').toLowerCase() !== 'threads') return err(request, env, 'Saat ini hanya platform "threads" yang didukung.', 400);
+  const action = String(b.action || '').toLowerCase();
+  if (action && action !== 'preview' && action !== 'publish') return err(request, env, 'action harus "preview" atau "publish".', 400);
+  const base = YK_FIELDS(b);
+  const rid = (request.headers.get('X-Request-Id') || '').slice(0, 64);
+  if (rid && (await bump(env, 'yk:' + rid, 120)) > 1) return err(request, env, 'Permintaan ganda dengan ID yang sama diabaikan.', 409);
+
+  let dest = url, payload, timeoutMs = 25000;
+  if (action === 'preview') {
+    const lim = Number(env.YOKOONO_PREVIEW_LIMIT || 40);
+    if ((await bump(env, 'ykpv:' + todayISO(), 90000)) > lim) return reply(request, env, { ok: false, error: 'Batas Generate Draft harian tercapai (YOKOONO_PREVIEW_LIMIT ' + lim + ').' }, 429);
+    payload = Object.assign({ action: 'preview' }, base); timeoutMs = 80000;
+  } else {
+    let draft = '';
+    if (action === 'publish') {
+      draft = String(b.draft == null ? '' : b.draft).replace(/\r\n/g, '\n').trim();
+      if (!draft) return err(request, env, 'Naskah (draft) kosong. Generate Draft dulu atau isi naskahnya.', 400);
+      if (draft.length > 500) return err(request, env, 'Naskah ' + draft.length + ' karakter; batas Threads 500.', 400);
+      const ru = String(b.resumeUrl || '').trim();
+      if (ru) {                                                // hanya boleh ke host n8n yang sama (cegah SSRF dari klien)
+        let u; try { u = new URL(ru); } catch (e) { u = null; }
+        if (!u || u.protocol !== 'https:' || u.hostname !== target.hostname) return err(request, env, 'resumeUrl harus https dan satu host dengan webhook n8n (' + target.hostname + ').', 400);
+        dest = ru;
+      }
+    }
+    const lim = Number(env.YOKOONO_DAILY_LIMIT || 10);
+    if ((await bump(env, 'ykday:' + todayISO(), 90000)) > lim) return reply(request, env, { ok: false, error: 'Batas Auto-Post harian tercapai (YOKOONO_DAILY_LIMIT ' + lim + '). Coba lagi besok.' }, 429);
+    payload = action === 'publish' ? Object.assign({ action: 'publish', draft }, base) : base;
+  }
+  const headers = { 'Content-Type': 'application/json' };
+  if (env.N8N_WEBHOOK_SECRET) headers['x-kooala-key'] = env.N8N_WEBHOOK_SECRET;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res, text = '';
+  try { res = await fetch(dest, { method: 'POST', headers, body: JSON.stringify(payload), signal: ctl.signal }); text = await res.text(); }
+  catch (e) { clearTimeout(timer); return reply(request, env, { ok: false, error: e && e.name === 'AbortError' ? 'n8n tidak merespons dalam ' + Math.round(timeoutMs / 1000) + ' detik (timeout).' : 'Tidak bisa menghubungi n8n.' }, 504); }
+  clearTimeout(timer);
+  let detail = text.slice(0, 1500), parsed = null; try { parsed = JSON.parse(text); detail = parsed; } catch (e) { /* teks biasa */ }
+  if (!res.ok) return reply(request, env, { ok: false, error: 'n8n membalas ' + res.status + (res.status === 404 ? ' (webhook/resumeUrl tidak ditemukan: workflow belum di-Activate, atau resumeUrl sudah dipakai/kedaluwarsa)' : res.status === 401 || res.status === 403 ? ' (x-kooala-key tidak cocok dengan N8N_WEBHOOK_SECRET?)' : '') + '.', n8n: detail }, 502);
+  if (action === 'preview') {
+    const draft = pickDraft(parsed != null ? parsed : text).trim();
+    if (!draft) return reply(request, env, { ok: false, error: 'n8n tidak mengembalikan "draft". Node Respond to Webhook harus membalas JSON { "draft": "...", "resumeUrl": "..." }.', n8n: detail }, 502);
+    return reply(request, env, { ok: true, action: 'preview', draft, resumeUrl: pickResume(parsed) || '', topic: base.topic });
+  }
+  return reply(request, env, { ok: true, action: action || 'publish', agent: 'yokoono', platform: 'threads', topic: base.topic, message: action === 'publish' ? 'Naskah disetujui dan dikirim ke n8n untuk diposting ke Threads (status ' + res.status + ').' : 'Perintah Auto-Post terkirim ke n8n (status ' + res.status + ').', n8n: detail });
+}
+
 /* ---------- router ---------- */
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '') || '/', method = request.method;
@@ -497,6 +568,7 @@ async function route(request, env) {
 
   if (method === 'POST' && path === '/api/gemini-diagnose') return geminiDiagnose(request, env);
   if (method === 'POST' && path === '/api/image') return imageGenerate(request, env);
+  if (method === 'POST' && path === '/api/agents/yokoono/publish') return yokoonoPublish(request, env);
   if (method === 'POST' && path === '/api/video/start') return veoStart(request, env);
   if (method === 'POST' && path === '/api/video/status') return veoStatus(request, env);
   if (method === 'POST' && path === '/api/video/file') return veoFile(request, env);

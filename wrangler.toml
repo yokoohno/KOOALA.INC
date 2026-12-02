@@ -16,6 +16,11 @@ VAPID_SUBJECT = "mailto:EMAIL_ANDA@example.com"
 [ai]
 binding = "AI"
 
+# YokoOno (Social Media Specialist): Auto-Post Threads lewat n8n. Jangan taruh URL/secret di sini; simpan sebagai secret:
+#   npx wrangler secret put N8N_YOKOONO_WEBHOOK_URL     (isi: https://kooala.app.n8n.cloud/webhook/yokoono)
+#   npx wrangler secret put N8N_WEBHOOK_SECRET          (opsional: dikirim sebagai header x-kooala-key)
+# Batas harian opsional di [vars]: YOKOONO_DAILY_LIMIT (posting, default 10) dan YOKOONO_PREVIEW_LIMIT (Generate Draft, default 40).
+
 # Cron harian 00:00 UTC = 07:00 WIB
 [triggers]
 crons = ["0 0 * * *"]

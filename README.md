@@ -173,3 +173,21 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 ## v49
 - **Tema gelap kooala.inc:** seluruh UI (jam, tombol HUD, roster, panel chat, Task/Hasil, pengaturan API/PIN/Key, Data Tim, grup, menu, toast) memakai charcoal + kuning logo (#f9e82c) yang modern dan elegan; tombol utama kuning bertulisan gelap. Semua gaya tema ada di blok "v49" paling bawah css/style.css (hapus blok itu untuk kembali ke tema terang).
+
+## v50
+- Chip "Semua" diganti namanya jadi **View**. Outline/list kuning pada View dan tombol Data Tim dihapus (tetap bergaya gelap netral).
+
+## v51
+- **Agent baru YokoOno (Social Media Specialist):** karakter 3D (rambut hitam keriting (curly) tanpa kacamata, dress pendek hitam, boots tinggi merah) dengan meja sendiri; tab 📣 Threads berisi profil visual, kolom topik opsional, dan tombol **Auto-Post ke Threads** (dua ketukan, status mengirim/sukses/error). Worker: `POST /api/agents/yokoono/publish` → `N8N_YOKOONO_WEBHOOK_URL` (+ header `x-kooala-key` bila `N8N_WEBHOOK_SECRET` ada). Lihat `PANDUAN-YOKOONO.md`. Ruang meeting kini 8 tempat.
+- Tombol **View** dipindah ke samping jam. Bubble nama/pengingat Mili melebar mengikuti teks (tidak terpotong). **Lampu mati saat kantor tutup** (00:00–05:00). Meja biliar di tengah antara sekat sofa dan sekat game. Ujung sekat sofa kini punya tiang menonjol seperti sekat game.
+
+## v52
+- **Meja dipendekkan:** meja Mili 7 → 4.6 dan meja YokoOno hanya muat 1 PC (4.2), jadi tidak ada ruang kosong berlebih.
+- **Meja YokoOno diputar 90°** dan diletakkan di sisi barat blok tim: YokoOno kini duduk menghadap timur, ke arah Lennon (baris belakang) dan Paul (baris depan). Lorong barat dibelokkan sedikit ke x −4.7 agar lalu-lalang tidak menyenggol kursinya.
+
+## v53
+- **Meja YokoOno menempel** ke meja Lennon dan Paul (x −1.2…1.2) dan ujung atas/bawahnya rata dengan ujung meja kedua rekan itu (z 2.4…7.2).
+- **YokoOno tanpa kacamata, rambut hitam curly** (ikal bertumpuk + ikal di ubun-ubun dan dahi); badge dan deskripsi profil diperbarui.
+
+## v54
+- **Tab 📣 Threads YokoOno jadi alur 2 tahap:** kartu biodata dihapus dan diganti panel **Preview Draft** (textarea bisa diedit, penghitung `n / 500 karakter` merah bila lebih, cek kata “asuransi”). **Generate Draft Threads** → `{action:"preview", topic}` ke n8n → `{draft, resumeUrl}`; lalu **Regenerate** atau **Approve & Publish ke Threads** (dua ketukan) mengirim isi textarea ke `resumeUrl`/webhook n8n. Draft direset setelah sukses, dipertahankan bila gagal. Worker memvalidasi `resumeUrl` (https, host sama dengan webhook), batas 500 karakter, batas harian preview/publish. Format balasan n8n di `PANDUAN-YOKOONO.md`.
