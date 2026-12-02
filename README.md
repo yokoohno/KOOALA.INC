@@ -221,3 +221,9 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 ## v61
 - Laptop YokoOno → warna blush; laptop Mili → warna citrus (logo lingkaran beririsan tetap).
+
+## v62
+- Mesin kopi pantry diganti mesin espresso modern generik: bodi hitam doff, panel dengan 2 knob + lampu, pressure gauge, group head + portafilter, steam wand, baki tetes baja.
+
+## v63
+- Mesin kopi: semua bagian putih/terang → abu stainless steel; cangkir kopi di bawah group head dihapus.
