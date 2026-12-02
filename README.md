@@ -218,3 +218,6 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 ## v60
 - **Adit:** sepatu denim blue tua (lebih gelap dari jaket), rambut mullet (sisi pendek, belakang panjang meruncing; topi New Era tetap), celana cargo dengan kantong tempel di sisi paha.
 - **YokoOno:** kalung emas (rantai V + liontin permata) dan jam tangan di pergelangan kiri.
+
+## v61
+- Laptop YokoOno → warna blush; laptop Mili → warna citrus (logo lingkaran beririsan tetap).
