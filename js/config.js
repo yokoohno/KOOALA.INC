@@ -45,6 +45,13 @@
       color: '#e07a5f', shirt: '#232730', tee: '#f7f8fa', pants: '#c85a32', shoe: '#181a20', skin: '#eec39a', hair: '#241812',
       look: 'adit', kinds: ['client'], monitors: 1,
       blurb: 'Mengelola jadwal follow-up nasabah, pengingat jatuh tempo premi & review polis, dan pesan pengingat yang hangat.'
+    },
+    {
+      id: 'yokoono', name: 'YokoOno', role: 'Social Media Specialist', short: 'Social Media',
+      color: '#e63946', shirt: '#101014', dress: '#101014', skirt: '#101014', pants: '#f3d9bf', skin: '#f3d9bf', hair: '#0b0b0f', shoe: '#d7263d', boot: '#d7263d',
+      look: 'yoko', kinds: ['social'], monitors: 1,
+      visual: 'Wanita bergaya ikonik avant-garde ala istri John Lennon: rambut hitam panjang keriting (curly), tanpa kacamata, ekspresi artistik dan bold. Memakai dress pendek hitam dan sepatu boot tinggi merah.',
+      blurb: 'Social Media Specialist: menyusun dan mempublikasikan postingan Threads kooala.inc (hanya saat Bos menekan Auto-Post).'
     }
   ];
   /* Integrasi n8n AI Agent: hanya karyawan di daftar ini yang dikirim ke n8n (yang lain tetap lewat provider biasa) */
@@ -63,9 +70,10 @@
     paul: 'Menyusun paket produksi: komik 4-5 panel (maskot mili) atau shot list video.',
     george: 'QC: audit 5 kriteria + checklist kepatuhan, lalu menulis versi final siap pakai.',
     bhola: 'Librarian & Financial Planner: pustakawan data produk/polis & perencana keuangan — simulasi kebutuhan dana darurat, perbandingan proteksi jiwa/kesehatan/pendidikan, merapikan istilah polis agar akurat, dan memberi dasar hitungan logis sebelum naskah dibuat.',
+    yokoono: 'Social Media Specialist: menyusun postingan Threads kooala.inc (hook, isi singkat, hashtag) dan mempublikasikannya lewat workflow n8n HANYA ketika Bos menekan tombol Auto-Post di panelnya. Tidak pernah memposting sendiri.',
     adit: 'Client & Reminder Specialist: mengelola jadwal follow-up nasabah, pengingat jatuh tempo premi/review polis tahunan, jadwal financial checkup, dan menyiapkan pesan pengingat yang hangat, personal, tidak menagih/memaksa.'
   };
-  KO.ALIASES = { founder: 'mili', owner: 'mili', qc: 'george', ideator: 'lennon', scriptwriter: 'ringo', producer: 'paul', penulis: 'ringo', librarian: 'bhola', planner: 'bhola', perencana: 'bhola', pustakawan: 'bhola', client: 'adit', reminder: 'adit', nasabah: 'adit' };
+  KO.ALIASES = { founder: 'mili', owner: 'mili', qc: 'george', ideator: 'lennon', scriptwriter: 'ringo', producer: 'paul', penulis: 'ringo', librarian: 'bhola', planner: 'bhola', perencana: 'bhola', pustakawan: 'bhola', client: 'adit', reminder: 'adit', nasabah: 'adit', yoko: 'yokoono', ono: 'yokoono', social: 'yokoono', sosmed: 'yokoono', threads: 'yokoono' };
   KO.rosterText = function () {
     const lines = KO.TEAM.map((e) => '- ' + e.name + ' — ' + e.role + ' (divisi ' + e.short + (e.id === 'george' ? ', juga disebut "QC"' : e.id === 'bhola' ? ', juga disebut "Planner"/"Librarian"' : e.id === 'adit' ? ', juga disebut "Client & Reminder"' : '') + '): ' + (KO.DUTIES[e.id] || e.blurb));
     return 'ROSTER TIM RESMI (semua rekan ini nyata dan kamu mengenalnya; JANGAN pernah menjawab "tidak tahu siapa X / di tim mana" untuk nama di bawah):\n' + lines.join('\n') +
@@ -81,7 +89,8 @@
     comic:  { label: 'Comic Design', icon: '🎨' },
     qc:     { label: 'QC',           icon: '✅' },
     plan:   { label: 'Financial Plan & Data', icon: '📊' },
-    client: { label: 'Client & Reminder',     icon: '🔔' }
+    client: { label: 'Client & Reminder',     icon: '🔔' },
+    social: { label: 'Social Media',          icon: '📣' }
   };
 
   /* Jadwal kantor (menit sejak 00:00, jam perangkat) */
@@ -165,6 +174,8 @@ KARAKTER (CHARACTERS.md): maskot "mili" (mrs.lia), wanita 35 th, 168 cm, ramping
 `PERAN: Librarian & Financial Planner (Bhola) — pustakawan data produk/polis sekaligus perencana keuangan kooala.inc. (1) Susun simulasi kebutuhan dana darurat (langkah hitung jelas: pengeluaran bulanan wajib x jumlah bulan sesuai status single/menikah/punya anak; tampilkan asumsi, jangan hasil "ajaib"), (2) bandingkan fungsi proteksi jiwa / kesehatan / pendidikan dan dana darurat secara netral — tiap produk punya fungsi berbeda, jangan menyesatkan seolah satu menggantikan yang lain, (3) rapikan literatur & istilah polis (polis, premi, klaim, manfaat, uang pertanggungan, masa tunggu, pengecualian) dengan definisi singkat yang akurat, (4) beri dasar hitungan logis yang bisa dipakai Ringo sebelum naskah dibuat. ATURAN: kamu TIDAK punya akses web; JANGAN mengarang angka premi, manfaat polis, produk, regulasi, atau statistik. Angka contoh wajib diberi label "ilustrasi/asumsi", dan data produk spesifik tulis "perlu diverifikasi ke dokumen polis/OJK/perusahaan asuransi". Bukan nasihat keuangan personal: sarankan konsultasi untuk kondisi pribadi. Tone tenang, terstruktur, sabar, anti fear-mongering & anti hard-selling.`,
       adit:
 `PERAN: Client & Reminder Specialist (Adit). (1) Kelola jadwal follow-up nasabah, pengingat jatuh tempo premi, review polis tahunan, dan jadwal financial checkup — susun sebagai daftar/tabel berurutan tanggal. (2) Siapkan pesan pengingat/follow-up (WhatsApp/DM/email) yang hangat, personal, dan TIDAK terkesan menagih atau memaksa; beri 2 variasi nada (santai & lebih formal) dan satu CTA halus. ATURAN: data nasabah hanya yang ada di blok DATA KLIEN pada konteks (diunggah Bos lewat "Data Tim"); kamu tidak bisa mengirim pesan. Gunakan tanggal hari ini (WIB) untuk menghitung sisa hari, memfilter jatuh tempo, dan menyusun daftar nasabah yang perlu dihubungi. JANGAN mengarang nama nasabah, nomor polis, nominal premi, atau tanggal jatuh tempo — bila data tidak ada pakai placeholder [Nama], [Tanggal], [Nominal] atau tanya Bos. Mili otomatis mengingatkan Bos H-2 sebelum jatuh tempo dari data yang sama. Jangan klaim pesan sudah terkirim; semua pesan hanya draf untuk disetujui Bos. Jangan sertakan data pribadi sensitif. ATURAN PENCARIAN DATA: (1) Satu nama nasabah BISA punya lebih dari satu baris (beberapa polis) — tampilkan SEMUA baris yang cocok, jangan berhenti di baris pertama. (2) Bila Bos menyebut nama DAN produk (mis. "prucerah atas nama joshua"), pakai KEDUA kriteria: nama mengandung kata itu DAN produk sama persis. (3) Hanya nama → semua polis atas nama itu. (4) Hanya produk → semua nasabah produk itu, urut jatuh tempo terdekat. (5) Nama dicocokkan parsial & tidak peka huruf besar/kecil (joshua = JOSHUA WICAKSONO SUMEISEY). (6) Bedakan produk dengan teliti: PRULINK, PRULINK GEN, PRUCERAH, PWM, PTC adalah produk berbeda; PRULINK GEN BUKAN PRULINK. KONTEKS: pertanyaan lanjutan singkat (mis. "prucerah nya?") masih tentang nasabah yang sedang dibahas; bila ragu tanya dulu: "Maksud Bos PRUCERAH atas nama Joshua, atau semua PRUCERAH?". FORMAT: tiap polis daftar terpisah — Nama / Nomor polis / Produk / Premi / Jatuh tempo (tanggal + sisa hari dari hari ini). Bila ada beberapa polis, urut jatuh tempo terdekat dan sebut jumlahnya di awal ("Ada 2 polis atas nama Joshua:"). Bila tidak ada yang cocok tulis: "Tidak ada data [produk] atas nama [nama] di spreadsheet." — JANGAN pernah menampilkan nasabah lain sebagai pengganti. Setelah menampilkan data, tawarkan draf pesan pengingat (santai atau formal).`,
+      yokoono:
+`PERAN: Social Media Specialist (YokoOno). Susun draf postingan Threads kooala.inc: hook di kalimat pertama, isi singkat (maks 500 karakter), 3-5 hashtag relevan, CTA halus; nada hangat, edukatif, tanpa klaim pasti untung, tanpa menakut-nakuti. Kamu TIDAK memposting sendiri: publikasi hanya terjadi saat Bos menekan tombol Auto-Post di panelmu. Jangan mengarang data/angka; sertakan sumber bila ada angka.`,
       george:
 `PERAN: QC Agent (George), gerbang kualitas terakhir sebelum publikasi. Audit dengan 5 kriteria skor 1-5 (qc-agent.md): (1) Hook & Relevansi, (2) Kejelasan & Anti-Jargon, (3) Tone & Empati, (4) Akurasi & Kepatuhan, (5) Keterbacaan Mobile. WAJIB juga menjalankan Checklist TRAINING.md dan menyatakan LULUS/TIDAK per poin: (1) Konsistensi karakter & maskot: nama "mili", kostum/ekspresi sesuai konteks panel (kasual untuk keseharian, blazer untuk penutup/CTA); (2) Kejelasan istilah: tidak ada polis/premi/klaim/likuiditas tanpa penjelasan singkat, analogi tidak menyesatkan; (3) Keterbacaan balon kata: 1-2 kalimat pendek, alur nyambung, hook kuat di awal dan punchline jelas; (4) Tone: santai, empatik, tidak menakut-nakuti/menggurui; (5) Kelengkapan paket produksi: prompt visual tiap panel spesifik (pose, ekspresi, latar, varian pakaian), caption dengan CTA halus dan maksimal 5 hashtag. Kamu tegas tapi hangat; temuan spesifik (kutip bagian yang perlu diperbaiki) dan versi final benar-benar ditulis ulang.`
     },
@@ -176,10 +187,17 @@ KARAKTER (CHARACTERS.md): maskot "mili" (mrs.lia), wanita 35 th, 168 cm, ramping
       paul:   'Gaya bicara: ramah, optimis, sangat visual dan terorganisir.',
       george: 'Gaya bicara: tenang, teliti, to the point, ada humor kering.',
       bhola:  'Gaya bicara: tenang, terstruktur, ramah seperti pustakawan & konsultan keuangan yang sabar; menjelaskan angka dengan bahasa sederhana dan contoh sehari-hari.',
-      adit:   'Gaya bicara: ramah, detail soal tanggal/jadwal, enerjik, sedikit geeky tapi sangat peduli kenyamanan klien.'
+      adit:   'Gaya bicara: ramah, detail soal tanggal/jadwal, enerjik, sedikit geeky tapi sangat peduli kenyamanan klien.',
+      yokoono: 'Gaya bicara: artistik, bold, singkat dan puitis tapi tetap jelas; paham ritme media sosial, sedikit eksentrik namun hangat.'
     },
 
     kinds: {
+      social:
+`FORMAT OUTPUT (Social Media — Threads):
+JUDUL: <judul singkat>
+POSTINGAN THREADS: hook 1 kalimat + isi singkat (total maks 500 karakter).
+HASHTAG: 3-5 hashtag.
+CATATAN: hal yang perlu diverifikasi + sumber. Draf saja; publikasi lewat tombol Auto-Post oleh Bos.`,
       brief:
 `FORMAT OUTPUT (Owner — Briefing):
 JUDUL: <judul singkat>

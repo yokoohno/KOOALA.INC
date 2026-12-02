@@ -25,7 +25,7 @@
 
   /* ====== state UI ====== */
   const ui = { type: null, id: null, tab: 'chat', kind: 'all', showAll: false, expanded: {}, confirmDel: null, prefill: null };
-  const unread = { mili: 0, lennon: 0, ringo: 0, paul: 0, george: 0, bhola: 0, adit: 0, group: 0 };
+  const unread = { mili: 0, lennon: 0, ringo: 0, paul: 0, george: 0, bhola: 0, adit: 0, yokoono: 0, group: 0 };
   const faceCache = {};
   let refs = {};
 
@@ -107,6 +107,7 @@
     const p = $('#panel'); p.replaceChildren(); p.classList.add('open'); p.setAttribute('aria-hidden', 'false');
     const group = ui.type === 'group';
     const emp = group ? null : KO.byId(ui.id);
+    if (ui.tab === 'threads' && !(emp && emp.id === 'yokoono')) ui.tab = 'chat';          // tab Threads hanya milik YokoOno
     const head = h('div', { class: 'p-head', style: '--c:' + (emp ? emp.color : '#bfe3ff') },
       group ? h('div', { class: 'avatars' }, KO.TEAM.map((e) => avatar(e, 30))) : avatar(emp, 48),
       h('div', { class: 'p-title' },
@@ -115,7 +116,7 @@
       group || ui.tab === 'chat' ? h('button', { class: 'x kebab', 'aria-label': 'Menu chat', 'aria-haspopup': 'true', onclick: (ev) => { ev.stopPropagation(); const mn = $('#pMenu'); if (mn) mn.hidden = !mn.hidden; }, text: '⋯' }) : null,
       h('button', { class: 'x', 'aria-label': 'Tutup', onclick: U.closePanel, text: '✕' }));
     const tabs = h('div', { class: 'p-tabs', hidden: group });
-    [['chat', '💬 Chat'], ['task', '📝 Task'], ['works', '📂 Hasil']].forEach(([k, label]) => {
+    [['chat', '💬 Chat'], ['task', '📝 Task'], ['works', '📂 Hasil']].concat(emp && emp.id === 'yokoono' ? [['threads', '📣 Threads']] : []).forEach(([k, label]) => {
       tabs.append(h('button', { class: 'tab' + (ui.tab === k ? ' on' : ''), 'data-tab': k, onclick: () => { ui.tab = k; ui.prefill = null; buildPanel(); } }, label));
     });
     const body = h('div', { class: 'p-body' });
@@ -157,7 +158,7 @@
   function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; }
 
   function buildFoot() {
-    const f = refs.foot; f.replaceChildren();
+    const f = refs.foot; f.replaceChildren(); f.hidden = ui.tab === 'threads';
     if (refs.group || ui.tab === 'chat') {
       const ch = refs.group ? 'group' : ui.id;
       const ta = h('textarea', { rows: '1', placeholder: refs.group ? 'Pesan… tag @nama atau @all' : 'Pesan untuk ' + refs.emp.name + '…', enterkeyhint: 'send', 'aria-label': 'Pesan' });
@@ -231,6 +232,7 @@
     b.replaceChildren();
     if (refs.group || ui.tab === 'chat') renderChat(b, refs.group ? 'group' : ui.id);
     else if (ui.tab === 'task') renderTasks(b);
+    else if (ui.tab === 'threads') renderThreads(b);
     else renderWorks(b);
     if (refs.group || ui.tab === 'chat') { if (scrollEnd || wasEnd) b.scrollTop = b.scrollHeight; else b.scrollTop = keepScroll; }
     else b.scrollTop = scrollEnd ? 0 : keepScroll;
@@ -283,7 +285,7 @@
         if (m.action) {                                   // konfirmasi aksi nyata → tombol buka Task
           col.append(h('div', { class: 'acts qa' }, h('button', { class: 'mini', onclick: () => U.openEmp(m.action.emp, 'task'), text: '📝 Buka di Task ' + (KO.byId(m.action.emp) || {}).name })));
         } else if (String(m.text).length >= 60 && m.from !== 'sys') {     // jawaban panjang → aksi cepat
-          const nx = { mili: 'lennon', lennon: 'ringo', ringo: 'paul', paul: 'george', bhola: 'ringo', adit: null }[m.from];
+          const nx = { mili: 'lennon', lennon: 'ringo', ringo: 'paul', paul: 'george', bhola: 'ringo', adit: null, yokoono: null }[m.from];
           const run = (to, handoff) => {
             const res = KO.actions.sendMessageToTask(ch, m.id, to, handoff);
             if (res.ok) U.toast((handoff ? 'Terkirim ke Task ' : 'Masuk ke Task ') + res.target.name + ' ✔ — ' + res.title); else U.toast('⚠ ' + res.error);
@@ -299,6 +301,81 @@
       const e = KO.byId(k.split('|')[1]);
       b.append(h('div', { class: 'msg emp typing', style: '--c:' + e.color }, avatar(e, 30), h('div', { class: 'col' }, h('small', { class: 'who', text: e.name + ' sedang mengetik…' }), h('div', { class: 'bub dots' }, h('i'), h('i'), h('i')))));
     });
+  }
+
+  /* ====== 📣 Threads (YokoOno): Preview & Edit Draft → Approve & Publish. Status disimpan di ui.threads agar tidak hilang saat panel digambar ulang. ====== */
+  const TH_MAX = 500;
+  function renderThreads(b) {
+    const emp = refs.emp, st = ui.threads = ui.threads || { stage: 'idle', draft: '', resumeUrl: '', topic: '', state: 'idle', msg: '' };
+    const busy = st.stage === 'loading' || st.stage === 'publishing', hasDraft = st.stage === 'draft' || st.stage === 'publishing';
+    const status = h('div', { class: 'yk-status ' + st.state, role: 'status', 'aria-live': 'polite', text: st.msg });
+    const show = (state, msg) => { st.state = state; st.msg = msg; status.className = 'yk-status ' + state; status.textContent = msg; };
+
+    /* --- panel Preview & Edit Draft (menggantikan kartu biodata) --- */
+    const prev = h('div', { class: 'yk-preview' + (hasDraft ? ' has' : '') }, h('div', { class: 'yk-ph' }, h('b', { text: '📝 Preview Draft Threads' }), h('small', { text: hasDraft ? 'Boleh diedit sebelum diposting' : '' })));
+    let ta = null, count = null, check = null, approve = null;
+    const refresh = () => {
+      if (!ta) return;
+      const v = ta.value, n = v.length, ok = /asuransi/i.test(v);
+      count.textContent = n + ' / ' + TH_MAX + ' karakter'; count.classList.toggle('over', n > TH_MAX);
+      check.className = 'yk-check ' + (ok ? 'ok' : 'bad'); check.textContent = ok ? '✓ Kata “asuransi” sudah ada' : '✗ Belum ada kata “asuransi”';
+      if (approve && st.stage === 'draft') approve.disabled = !v.trim() || n > TH_MAX;
+    };
+    if (!hasDraft) {
+      prev.append(h('p', { class: 'yk-empty', text: st.stage === 'loading' ? '⏳ n8n sedang meracik naskah…' : 'Belum ada draft. Masukkan topik (opsional) lalu klik Generate Draft untuk melihat naskah sebelum diposting.' }));
+    } else {
+      ta = h('textarea', { class: 'yk-draft', rows: '8', 'aria-label': 'Naskah Threads (bisa diedit)', spellcheck: 'true' }); ta.value = st.draft; ta.disabled = st.stage === 'publishing';
+      ta.oninput = () => { st.draft = ta.value; refresh(); };
+      count = h('span', { class: 'yk-count' }); check = h('span', { class: 'yk-check' });
+      prev.append(ta, h('div', { class: 'yk-meta' }, count, check));
+    }
+    b.append(prev);
+
+    /* --- topik + tombol --- */
+    const topic = h('textarea', { rows: '2', maxlength: '300', placeholder: 'Topik postingan (opsional). Kosong = topik otomatis dari n8n.', 'aria-label': 'Topik postingan Threads' });
+    topic.value = st.topic || ''; topic.oninput = () => { st.topic = topic.value; }; topic.disabled = busy;
+    b.append(h('label', { class: 'f' }, h('span', { text: 'Topik postingan (opsional)' }), topic));
+
+    const generate = async (again) => {
+      if (busy) return;
+      st.stage = 'loading'; show('loading', again ? 'Meminta draft baru ke n8n…' : 'Mengirim topik ke n8n, menunggu naskah…'); buildKeep();
+      try {
+        const r = await KO.ai.yokoonoPreview(topic.value.trim());
+        st.draft = r.draft; st.resumeUrl = r.resumeUrl; st.stage = 'draft'; show('ok', '✅ Draft diterima. Periksa dan edit bila perlu, lalu Approve & Publish.');
+      } catch (e) { st.stage = st.draft ? 'draft' : 'idle'; show('bad', '⚠ ' + KO.ai.humanize(e)); }
+      buildKeep();
+    };
+    const buildKeep = () => { if (ui.tab === 'threads' && refs.body === b) renderBody(false); };
+
+    const acts = h('div', { class: 'yk-actions' });
+    if (!hasDraft) {
+      const gen = h('button', { class: 'primary', type: 'button', text: busy ? '⏳ Meracik draft…' : '✨ Generate Draft Threads' }); gen.disabled = busy; gen.onclick = () => generate(false);
+      acts.append(gen);
+    } else {
+      const regen = h('button', { class: 'primary ghost', type: 'button', text: '🔄 Regenerate' }); regen.disabled = busy; regen.onclick = () => generate(true);
+      approve = h('button', { class: 'primary', type: 'button', text: st.stage === 'publishing' ? '⏳ Memposting…' : '✅ Approve & Publish ke Threads' });
+      let armed = 0;
+      approve.onclick = async () => {
+        if (st.stage !== 'draft') return;
+        if (!armed) {                                          // dua ketukan: memposting ke akun Threads publik
+          approve.classList.add('armed'); approve.textContent = '⚠ Yakin posting? Ketuk lagi';
+          armed = setTimeout(() => { armed = 0; approve.classList.remove('armed'); approve.textContent = '✅ Approve & Publish ke Threads'; }, 5000);
+          show('idle', 'Ketuk sekali lagi dalam 5 detik untuk benar-benar memposting naskah ini.'); return;
+        }
+        clearTimeout(armed); armed = 0;
+        const text = ta.value.trim(); st.stage = 'publishing'; show('loading', 'Mengirim naskah final ke n8n untuk diposting…'); buildKeep();
+        try {
+          const r = await KO.ai.yokoonoPublish(text, topic.value.trim(), st.resumeUrl);
+          KO.store.addMsg('yokoono', 'sys', '📣 Naskah disetujui dan dikirim ke n8n untuk diposting ke Threads (' + text.length + ' karakter).');
+          U.toast('✅ Berhasil: ' + r.message);
+          ui.threads = { stage: 'idle', draft: '', resumeUrl: '', topic: '', state: 'ok', msg: '✅ ' + r.message + ' Draft direset, siap membuat yang baru.' };    // reset setelah sukses
+        } catch (e) { st.stage = 'draft'; show('bad', '⚠ Gagal memposting: ' + KO.ai.humanize(e) + ' Naskahmu tetap tersimpan di kotak, bisa dicoba lagi.'); }
+        buildKeep();
+      };
+      acts.append(regen, approve);
+    }
+    b.append(acts, status, h('p', { class: 'hint', text: hasDraft ? 'Yang diposting adalah isi kotak di atas (termasuk hasil editmu). Posting hanya terjadi setelah dua ketukan Approve.' : 'Tahap 1: n8n membuat naskah (belum diposting). Tahap 2: kamu cek/edit, lalu Approve & Publish.' }));
+    refresh();
   }
 
   const STATUS_LABEL = { queued: 'Antre', working: 'Mengerjakan…', done: 'Selesai', failed: 'Gagal' };
@@ -350,7 +427,8 @@
     paul: 'Ubah naskah di lampiran menjadi paket produksi siap eksekusi (komik 4–5 panel dengan mili, atau video bila dipilih).',
     george: 'Audit hasil di lampiran dengan 5 kriteria QC dan checklist yang tersedia, lalu tulis versi final yang siap dipakai.',
     bhola: 'Siapkan data dasar & simulasi hitungan yang rapi dari lampiran (asumsi jelas, tanpa angka karangan).',
-    adit: 'Susun jadwal follow-up/reminder dan draf pesan reminder hangat dari lampiran (draf saja, belum dikirim).'
+    adit: 'Susun jadwal follow-up/reminder dan draf pesan reminder hangat dari lampiran (draf saja, belum dikirim).',
+    yokoono: 'Susun draf postingan Threads dari lampiran (hook, isi singkat, 3-5 hashtag). Draf saja.'
   };
 
   function renderWorks(b) {

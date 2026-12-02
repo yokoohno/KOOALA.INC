@@ -202,8 +202,9 @@ CTA ALTERNATIF
       paul:   'Yo Bos! Paul, Producer. Paket komik dan shot list contoh ada di tab Hasil. Tinggal kasih naskahnya.',
       george: 'Selamat datang Bos. George, QC. Hasil audit contoh ada di tab Hasil. Kirim draf apa pun, aku cek.',
       bhola:  'Halo Bos, Bhola di sini — Librarian & Financial Planner. Kirim topik, aku rapikan data polis dan simulasi hitungannya.',
+      yokoono:'Halo Bos, YokoOno di sini, Social Media Specialist. Kasih topik postingan Threads, atau kosongkan dan aku pilih topik otomatis. Auto-Post hanya jalan kalau Bos tekan tombolnya.',
       adit:   'Hai Bos! Adit, Client & Reminder. Aku bantu atur jadwal follow-up, jatuh tempo premi, dan draf pesan reminder yang hangat.',
-      group:  'Selamat datang di grup! Tag temanmu dengan @lennon, @ringo, @paul, @george, @bhola, @adit, atau @all.'
+      group:  'Selamat datang di grup! Tag temanmu dengan @lennon, @ringo, @paul, @george, @bhola, @adit, @yokoono, atau @all.'
     }
   };
 
@@ -215,7 +216,7 @@ CTA ALTERNATIF
     st.works = st.works.filter((w) => !w.seed);
     KO.SEED.works.forEach((w) => st.works.push(Object.assign({ id: KO.uid() }, w)));
     st.seedVersion = KO.SEED.version;
-    ['lennon', 'ringo', 'paul', 'george', 'bhola', 'adit', 'group'].forEach((ch) => {
+    ['lennon', 'ringo', 'paul', 'george', 'bhola', 'adit', 'yokoono', 'group'].forEach((ch) => {
       if (!st.chats[ch].length) {
         const from = ch === 'group' ? 'sys' : ch;
         st.chats[ch].push({ id: KO.uid(), from, text: KO.SEED.greeting[ch], t: Date.now(), seed: true });

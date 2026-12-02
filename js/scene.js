@@ -26,10 +26,12 @@
     bhola:  { sx: SLOTX[2], zc: ROW_ZB, back: true,  slot: 2 },  // Librarian & Financial Planner
     paul:   { sx: SLOTX[0], zc: ROW_ZF, back: false, slot: 0 },  // Producer (2 monitor)
     george: { sx: SLOTX[1], zc: ROW_ZF, back: false, slot: 1 },  // QC
-    adit:   { sx: SLOTX[2], zc: ROW_ZF, back: false, slot: 2 }   // Client & Reminder
+    adit:   { sx: SLOTX[2], zc: ROW_ZF, back: false, slot: 2 },  // Client & Reminder
+    // Social Media Specialist: meja pendek 1 PC di sisi barat blok tim, DIPUTAR 90° → YokoOno menghadap ke timur (ke arah Lennon di baris belakang & Paul di baris depan)
+    yokoono:{ back: false, yaw: -Math.PI / 2, seat: { x: -2.2, z: 4.8, rot: Math.PI / 2 }, side: { x: -3.6, z: 4.8 }, exit: { x: -3.6, z: 4.8 } }
   };
   const ZB = -0.2, ZF = 10.2;                    // lorong di belakang baris belakang & di depan baris depan
-  const TBL = { x: -11, z: 7.5 };                // pusat meja biliar (kiri-depan)
+  const TBL = { x: -11, z: 6.25 };               // pusat meja biliar: tepat di tengah antara sekat lounge/sofa (z −0.5) dan sekat Gaming Room (z 13)
   const MEET = { x: 15.8, z: -6.0 };             // meja bundar area diskusi (kanan-belakang)
   const PANTRY = { x: 8.2, z: ROOM.z0 + 1.0 };   // meja & mesin kopi (menempel dinding belakang)
   const WATER = { x: PANTRY.x - 3.7, z: ROOM.z0 + 0.95 };      // dispenser galon (di kiri mesin kopi)
@@ -39,14 +41,14 @@
   const CLOTH_Y = 1.55;
   const CHAIR_COLOR = '#282b33';                 // abu-abu arang (kursi gaming: hitam & abu-abu saja)
 
-  function seatOf(id) { const L = LAYOUT[id]; return L.back ? { x: L.sx, z: L.zc - 2.2, rot: 0 } : { x: L.sx, z: L.zc + 2.2, rot: Math.PI }; }
-  function sideOf(id) { const s = seatOf(id), L = LAYOUT[id]; return { x: L.around !== undefined ? L.around : s.x + (L.back ? -SIDE : SIDE), z: s.z }; }
-  function exitOf(id) { const s = seatOf(id), L = LAYOUT[id]; return { x: L.around !== undefined ? L.around : s.x + (L.back ? -SIDE : SIDE), z: L.back ? ZB : ZF }; }
+  function seatOf(id) { const L = LAYOUT[id]; if (L.seat) return L.seat; return L.back ? { x: L.sx, z: L.zc - 2.2, rot: 0 } : { x: L.sx, z: L.zc + 2.2, rot: Math.PI }; }
+  function sideOf(id) { const s = seatOf(id), L = LAYOUT[id]; if (L.side) return L.side; return { x: L.around !== undefined ? L.around : s.x + (L.back ? -SIDE : SIDE), z: s.z }; }
+  function exitOf(id) { const s = seatOf(id), L = LAYOUT[id]; if (L.exit) return L.exit; return { x: L.around !== undefined ? L.around : s.x + (L.back ? -SIDE : SIDE), z: L.back ? ZB : ZF }; }
 
   /* ====== state ====== */
   let renderer, scene, camera, ray, canvasEl;
   let sunLight, hemi, glassMats = [], glow = null;
-  const lamps = [];       // {light, k}
+  const lamps = [], shadeMats = [];       // {light, k}; shadeMats = kap lampu berdiri (krem menyala / abu-abu mati)
   let nightFill = null;   // cahaya pengisi malam (HemisphereLight)
   const walls = {};       // nama -> group (dinding + semua yang menempel padanya)
   const chars = {};       // id -> char
@@ -269,6 +271,7 @@
     glassWall(GLASS_X1, ROOM.z0, GLASS_X1, -3.5, 5.0);                    // ruang diskusi | area kopi
     glassWall(GLASS_X2, ROOM.z0, GLASS_X2, -2.5, 5.0);                    // meja Art Director | rak buku/lampu/lounge
     lowWall(ROOM.x0, -12, -0.5, 3.2);                                      // batas depan lounge (tinggi sama dengan sekat Gaming Room)
+    box(null, 0.4, 3.6, 0.5, -12, 1.8, -0.5, '#e9dcc6');                    // tiang ujung yang menonjol, sama seperti tiang bingkai pintu sekat Gaming Room
     buildGamingRoom();
   }
 
@@ -607,7 +610,8 @@
     function floorLamp(x, z, dx) {                                                           // lampu berdiri voxel, cahaya hangat (senada lampu kiri)
       box(null, 0.8, 0.12, 0.8, x, 0.06, z, '#444a5e');
       box(null, 0.14, 5, 0.14, x, 2.6, z, '#444a5e');
-      box(null, 1.1, 0.9, 1.1, x, 5.3, z, null, { mat: basic(0xfff1c9), cast: false });
+      const shM = basic(0xfff1c9); shadeMats.push(shM);
+      box(null, 1.1, 0.9, 1.1, x, 5.3, z, null, { mat: shM, cast: false });
       addLamp(x + dx, 5.2, z + 0.2, 0xffe2a8, 22, 1.25);
     }
     function flowerPlant(x, z, s) {                                                         // pot + daun hijau + bunga kotak warna-warni
@@ -781,14 +785,14 @@
     }
   }
   /* meja Mili (Founder): satu meja, satu PC */
-  function buildDesk(cx, zc, back, e) {
-    const g = new T.Group(); g.position.set(cx, 0, zc); g.rotation.y = back ? Math.PI : 0; scene.add(g);
-    const L = DESK_LEN;
+  function buildDesk(cx, zc, back, e, len, rotY, lc0) {
+    const g = new T.Group(); g.position.set(cx, 0, zc); g.rotation.y = rotY !== undefined ? rotY : (back ? Math.PI : 0); scene.add(g);
+    const L = len || DESK_LEN;
     box(g, L, 0.14, DESK_D, 0, DESK_Y - 0.07, 0, '#ecd3a8');
     box(g, L, 0.16, 0.12, 0, DESK_Y - 0.09, DESK_D / 2 + 0.02, e.color);
-    [-3.3, -1.2, 1.2, 3.3].forEach((x) => box(g, 0.16, DESK_Y - 0.14, DESK_D - 0.3, x, (DESK_Y - 0.14) / 2, 0, '#d9b98a'));
+    [-L / 2 + 0.2, -1.2, 1.2, L / 2 - 0.2].forEach((x) => box(g, 0.16, DESK_Y - 0.14, DESK_D - 0.3, x, (DESK_Y - 0.14) / 2, 0, '#d9b98a'));
     box(g, L - 0.4, 1.0, 0.1, 0, DESK_Y - 0.9, -DESK_D / 2 + 0.25, '#d9b98a');
-    pcSet(g, e, S0, 1, false);
+    pcSet(g, e, lc0 !== undefined ? lc0 : S0, 1, false);
     return g;
   }
   /* satu baris meja panjang (3 slot). back=true → diputar π (karyawan duduk di sisi −z menghadap +z) */
@@ -821,11 +825,12 @@
     return g;
   }
   function buildDesks() {
-    buildDesk(AD.cx, AD.zc, true, KO.byId('mili'));
+    buildDesk(AD.cx, AD.zc, true, KO.byId('mili'), 4.6);                   // meja Mili dipendekkan (1 laptop) → tidak banyak ruang kosong
     buildDeskRow(true, ['lennon', 'ringo', 'bhola']);
     buildDeskRow(false, ['paul', 'george', 'adit']);
+    buildDesk(0.0, 4.8, false, KO.byId('yokoono'), 4.8, -Math.PI / 2, 0);  // meja YokoOno: pas 1 PC, diputar menghadap timur; sumbu panjang di sepanjang z 2.7…6.9, x −1.4…1.0 (meja tim mulai x 1.2)
     buildDeskGlass();
-    KO.TEAM.forEach((e) => { const s = seatOf(e.id), L = LAYOUT[e.id]; chair(s.x, s.z, CHAIR_COLOR, L.back ? Math.PI : 0); });
+    KO.TEAM.forEach((e) => { const s = seatOf(e.id), L = LAYOUT[e.id]; chair(s.x, s.z, CHAIR_COLOR, L.yaw !== undefined ? L.yaw : (L.back ? Math.PI : 0)); });
   }
   /* kursi GAMING (voxel): sandaran tinggi berbentuk bucket dengan sayap samping, bantal kepala & pinggang beraksen warna, sandaran tangan, dudukan sporty + dasar 5 kaki beroda.
      Dudukan tetap setinggi/selebar kursi lama (y 0.84) sehingga pose duduk karakter tidak berubah. Sandaran di sisi +z lokal (menghadap −z); yaw memutar ke arah hadap. */
@@ -898,6 +903,7 @@
       x.beginPath(); x.moveTo(61, eyeY - 8); x.lineTo(67, eyeY - 8); x.stroke();
       x.beginPath(); x.moveTo(20, eyeY - 10); x.lineTo(6, eyeY - 12); x.moveTo(108, eyeY - 10); x.lineTo(122, eyeY - 12); x.stroke();
     }
+    if (e.look === 'yoko') { x.fillStyle = '#c1121f'; x.beginPath(); x.ellipse(64, 100, 9, 4, 0, 0, 7); x.fill(); }   // tanpa kacamata; aksen bibir merah
     // kumis tipis (George)
     if (e.look === 'george') { x.fillStyle = e.hair; x.fillRect(46, 92, 36, 5); }
     return c;
@@ -965,7 +971,12 @@
       const sk = new T.Mesh(new T.BoxGeometry(2.15, 1.1, 1.25), new T.MeshLambertMaterial({ color: new T.Color(e.dress) })); sk.position.set(0, -0.12, 0); sk.castShadow = true; root.add(sk);
       box(root, 2.19, 0.1, 1.29, 0, -0.62, 0, '#a81e1e', { cast: false });
     }
-    const back = canvasTex(128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = '600 26px Fredoka, system-ui'; x.textAlign = 'center'; x.fillText(e.name.toUpperCase(), w / 2, 40); }).tex;
+    if (e.look === 'yoko') {                                   // dress pendek hitam (rok A-line di atas lutut) + kerah putih tipis
+      const sk = new T.Mesh(new T.BoxGeometry(2.15, 0.95, 1.25), new T.MeshLambertMaterial({ color: new T.Color(e.dress) })); sk.position.set(0, -0.05, 0); sk.castShadow = true; root.add(sk);
+      box(root, 2.19, 0.08, 1.29, 0, -0.5, 0, '#2c2c34', { cast: false });
+      box(body, 0.9, 0.12, 0.06, 0, 1.9, 0.53, '#f4f4f8', { cast: false });
+    }
+    const back = canvasTex(128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = '600 ' + (e.name.length > 6 ? 20 : 26) + 'px Fredoka, system-ui'; x.textAlign = 'center'; x.fillText(e.name.toUpperCase(), w / 2, 40); }).tex;
     const bp = new T.Mesh(new T.PlaneGeometry(1.8, 0.9), new T.MeshBasicMaterial({ map: back, transparent: true }));
     bp.position.set(0, 1.2, -0.52); bp.rotation.y = Math.PI; body.add(bp);
     const head = new T.Group(); head.position.set(0, 2.0, 0); body.add(head);
@@ -981,6 +992,14 @@
       hb(0.26, 1.9, 1.3, -0.73, 0.35, -0.05); hb(0.26, 1.9, 1.3, 0.73, 0.35, -0.05); hb(1.42, 1.9, 0.26, 0, 0.35, -0.7);
       hb(0.36, 0.34, 1.3, -0.8, -0.65, -0.05); hb(0.36, 0.34, 1.3, 0.8, -0.75, -0.05);
       hb(1.0, 0.3, 0.2, 0.2, 1.12, 0.66); hb(0.34, 0.6, 0.2, 0.55, 0.9, 0.66);
+    }
+    if (e.look === 'yoko') {                                   // rambut hitam panjang KERITING (curly): blok-blok bergeser selang-seling + ikal di ubun-ubun dan dahi
+      for (let k = 0; k < 5; k++) {
+        const yy = 1.0 - k * 0.42, o = k % 2 ? 0.09 : -0.03;
+        hb(0.44, 0.46, 1.32, -0.76 - o, yy, -0.05); hb(0.44, 0.46, 1.32, 0.76 + o, yy, -0.05); hb(1.5, 0.46, 0.44, 0, yy, -0.74 - (k % 2 ? 0.06 : 0));
+      }
+      hb(0.5, 0.4, 0.5, -0.45, 1.72, 0.2); hb(0.5, 0.44, 0.5, 0.1, 1.76, -0.2); hb(0.46, 0.38, 0.46, 0.5, 1.7, 0.25);            // ikal di atas kepala
+      hb(0.4, 0.34, 0.22, -0.52, 1.1, 0.67); hb(0.4, 0.4, 0.22, -0.05, 1.08, 0.68); hb(0.4, 0.3, 0.22, 0.48, 1.12, 0.67);          // ikal poni di dahi (tanpa menutup mata)
     }
     if (e.look === 'bhola') {                                  // rambut cokelat tua panjang bergelombang (seperti Mili) + poni lurus di dahi
       hb(0.26, 1.9, 1.3, -0.73, 0.35, -0.05); hb(0.26, 1.9, 1.3, 0.73, 0.35, -0.05); hb(1.42, 1.9, 0.26, 0, 0.35, -0.7);
@@ -1016,6 +1035,7 @@
       const p = new T.Group(); p.position.set(side * 0.5, 0, 0); root.add(p);
       box(p, 0.95, 1.7, 0.95, 0, -0.85, 0, e.pants);
       if (e.sock) box(p, 1.0, 0.5, 1.0, 0, -1.45, 0, e.sock);
+      if (e.boot) box(p, 1.03, 1.25, 1.03, 0, -1.08, 0, e.boot, { cast: false });   // boot tinggi merah (selutut)
       box(p, 0.98, 0.5, 1.1, 0, -1.85, 0.08, e.shoe || '#2a2f3d');
       return p;
     }
@@ -1091,7 +1111,7 @@
     }
     x.restore();
   }
-  const ROLE_ICON = { lennon: 'bulb', ringo: 'keys', paul: 'clap', george: 'lens', bhola: 'book', adit: 'bell' };
+  const ROLE_ICON = { lennon: 'bulb', ringo: 'keys', paul: 'clap', george: 'lens', bhola: 'book', adit: 'bell', yokoono: 'clap' };
   function slotIcon(type) { return type === 'gaming' ? 'pad' : type === 'coffee' || type === 'water' ? 'cup' : type === 'billiard' ? 'ball' : type === 'meeting' || type === 'board' ? 'chat' : 'zzz'; }
   function iconOf(c) {
     const working = c.mode === 'work' || c.busy;
@@ -1113,11 +1133,14 @@
     const key = (online ? 'on' : 'off') + icon + sel + '|' + alert;
     if (key === c.tagKey) return; c.tagKey = key;
     const label = alert || e.name;
-    const x = c.tagCv.getContext('2d'), w = c.tagCv.width, h = c.tagCv.height;
-    x.clearRect(0, 0, w, h);
-    let fs = 48; x.font = '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui';
-    while (fs > 26 && x.measureText(label).width + 170 > w - 16) { fs -= 2; x.font = '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui'; }   // teks panjang → kecilkan agar muat
-    const tw = x.measureText(label).width, ph = 88, pw = 100 + tw + 70, px = (w - pw) / 2, py = (h - ph) / 2;
+    const x = c.tagCv.getContext('2d'), h = c.tagCv.height;
+    let fs = 48; const fnt = () => '600 ' + fs + 'px Fredoka, "Comic Sans MS", system-ui';
+    x.font = fnt();
+    while (fs > 26 && x.measureText(label).width + 240 > 1500) { fs -= 2; x.font = fnt(); }   // sangat panjang → kecilkan sedikit
+    const tw = x.measureText(label).width, need = Math.max(560, Math.ceil(tw + 240));         // kanvas dilebarkan mengikuti teks → pil tidak pernah terpotong, ujung membulat sempurna
+    if (c.tagCv.width !== need) { c.tagCv.width = need; c.tag.scale.x = 6.2 * need / 560; c.tagTex.dispose(); }
+    const w = c.tagCv.width; x.clearRect(0, 0, w, h); x.font = fnt();
+    const ph = 88, pw = 100 + tw + 70, px = (w - pw) / 2, py = (h - ph) / 2;
     x.fillStyle = alert ? 'rgba(255,243,205,.5)' : 'rgba(255,255,255,.5)'; rr(x, px, py, pw, ph, ph / 2); x.fill();   // latar 50% transparan (tanpa bayangan agar tidak tembus)
     if (alert) { x.save(); x.shadowColor = 'rgba(255,110,40,.95)'; x.shadowBlur = 26; x.lineWidth = 6; x.strokeStyle = 'rgba(232,89,12,.9)'; rr(x, px, py, pw, ph, ph / 2); x.stroke(); x.restore(); }   // soft glow oranye (hanya di garis tepi → latar tetap 50% transparan)
     x.lineWidth = sel ? 7 : 4; x.strokeStyle = alert ? '#e8590c' : e.color; rr(x, px, py, pw, ph, ph / 2); x.stroke();
@@ -1169,10 +1192,11 @@
       { node: 'M_hub', pts: [[19.3, -3.2], [19.3, mz - d], [mx + d, mz - d]], pose: 'desk', rot: face(d, -d) },          // kursi kanan-belakang
       { node: 'M_hub', pts: [[mx, mz + 3.1]], pose: 'stand', rot: Math.PI },                                           // berdiri di sisi depan meja
       { node: 'M_hub', pts: [[mx - 2.4, mz + 3.4]], pose: 'stand', rot: Math.PI },                                     // berdiri (agen ke-6), kiri
-      { node: 'M_hub', pts: [[mx + 2.4, mz + 3.4]], pose: 'stand', rot: Math.PI }                                      // berdiri (agen ke-7), kanan
+      { node: 'M_hub', pts: [[mx + 2.4, mz + 3.4]], pose: 'stand', rot: Math.PI },                                     // berdiri (agen ke-7), kanan
+      { node: 'M_hub', pts: [[mx + 1.2, mz + 4.7]], pose: 'stand', rot: Math.PI }                                      // berdiri (agen ke-8), belakang kanan
     ];
   })();
-  const occ = { coffee: [null, null], sofa: [null, null], gaming: [null, null], billiard: [null, null], water: [null], board: [null, null], meeting: [null, null, null, null, null, null, null] };
+  const occ = { coffee: [null, null], sofa: [null, null], gaming: [null, null], billiard: [null, null], water: [null], board: [null, null], meeting: [null, null, null, null, null, null, null, null] };
 
   function buildNav() {
     const N = KO.nav;
@@ -1184,7 +1208,8 @@
     N.addNode('B_E', TBL.x + 4.9, TBL.z);                                              // sisi timur jalur keliling meja biliar
     KO.TEAM.forEach((e) => { const x = exitOf(e.id); N.addNode('E_' + e.id, x.x, x.z); });
     N.chain(['A_W', 'E_mili', 'E_lennon', 'E_ringo', 'A_M', 'E_bhola', 'M_hub', 'R_N', 'R_S', 'E_adit', 'E_george', 'F_M', 'E_paul', 'F_W']);   // lorong mengelilingi blok meja 3×2 (urut x di lorong belakang lalu lorong depan)
-    N.link('A_W', 'F_W');                                                              // lorong barat (antara Art Director dan biliar)
+    N.addNode('W_1', -4.7, 2.0); N.addNode('W_2', -4.7, 4.8); N.addNode('W_3', -4.7, 7.6);
+    N.chain(['A_W', 'W_1', 'W_2', 'W_3', 'F_W']); N.link('E_yokoono', 'W_2');              // lorong barat dibelokkan ke x −4.7 supaya lalu-lalang tidak menyenggol YokoOno yang duduk di x −2.4; meja YokoOno keluar lewat cabang W_2
     N.link('A_M', 'C_hub');                                                            // pantry
     N.link('A_W', 'S_hub'); N.link('S_hub', 'S_pre');                                  // lounge (lewat celah sekat kaca)
     N.link('F_W', 'B_E');                                                              // biliar
@@ -1727,8 +1752,10 @@
     const ang = Math.max(0, Math.min(1, (h - 5.5) / 13.5)) * Math.PI;
     sunLight.position.set(Math.cos(ang) * 22 * -1 + 6, Math.max(7, Math.sin(ang) * 28), 14);
     const night = clamp(h < 5.5 || h > 19.5 ? 1 : (h < 7 ? (7 - h) / 1.5 : (h > 18 ? (h - 18) / 1.5 : 0)), 0, 1);
-    lamps.forEach((l) => { l.light.intensity = night * l.k; });
-    if (nightFill) nightFill.intensity = night * 0.42;                       // cahaya pengisi hangat-dingin: sudut tidak pernah pekat saat malam             // lampu ruangan menyala saat gelap
+    const lightsOn = anyOpen;                                                // kantor tutup (00:00–05:00) → semua lampu mati
+    lamps.forEach((l) => { l.light.intensity = lightsOn ? night * l.k : 0; });
+    shadeMats.forEach((m) => m.color.set(lightsOn ? 0xfff1c9 : 0x5f5b55));
+    if (nightFill) nightFill.intensity = night * (lightsOn ? 0.42 : 0.2);                       // cahaya pengisi hangat-dingin: sudut tidak pernah pekat saat malam             // lampu ruangan menyala saat gelap
     if (glow) glow.material.opacity = 0.32 + night * 0.5;                    // backlight logo lebih terasa saat malam
   };
 
@@ -1866,7 +1893,8 @@
     const c = chars[id]; if (!c) return;
     c.mode = st.mode; c.busy = !!st.busy; c.replying = !!st.replying;
     if (st.mode === 'closed') c.meet = false;
-    anyOpen = KO.TEAM.some((e) => chars[e.id] && chars[e.id].mode !== 'closed');
+    const was = anyOpen; anyOpen = KO.TEAM.some((e) => chars[e.id] && chars[e.id].mode !== 'closed');
+    if (was !== anyOpen && typeof simHour === 'number') S.setTime(simHour * 60);   // buka/tutup berubah → segarkan lampu
   };
   /* kirim agen ke ruang meeting (on=true) atau kembali ke meja (on=false). ids: array id atau 'all'. Mengembalikan id yang diproses. */
   S.meeting = function (ids, on) {

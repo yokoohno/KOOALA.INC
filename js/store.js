@@ -19,7 +19,7 @@
 
   KO.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  const CHANNELS = ['mili', 'lennon', 'ringo', 'paul', 'george', 'bhola', 'adit', 'group'];
+  const CHANNELS = ['mili', 'lennon', 'ringo', 'paul', 'george', 'bhola', 'adit', 'yokoono', 'group'];
 
   function defaults() {
     const chats = {};

@@ -302,11 +302,11 @@
     });
     return out;
   }
-  /* akses web (Google Search): Lennon = riset tren/viral/berita/sosmed untuk ide.
-     Paul dimatikan agar tidak memakai kuota/limit Google Search Gemini. */
+  /* akses web (Google Search): Lennon = riset tren/viral/berita/sosmed untuk ide; Paul = referensi desain/visual yang sedang hype.
+     Task selalu memakai pencarian; chat hanya bila pesan terakhir meminta riset/referensi (hemat kuota & waktu). */
   const SEARCH_CHAT = {
     lennon: /viral|tren|trend|berita|hype|lagi (ramai|naik|rame|hot)|trending|sosmed|socmed|media sosial|tiktok|threads|twitter|\bx\b|instagram|reels|google trends|riset|cari(in|kan)?\b|search|terbaru|hari ini|minggu ini/i,
-    paul: /^$/
+    paul: /referensi|reference|desain|design|hype|contoh|inspirasi|trend|tren|gaya|style|visual|pinterest|behance|dribbble|cari(in|kan)?\b|riset|search|terbaru/i
   };
   /* Bhola: pencarian web hanya lewat Worker (disaring ke prudentialsyariah.co.id). Task selalu; chat bila menyangkut produk/info resmi. */
   const BHOLA_CHAT = /prudential|syariah|pru\w*|manfaat|syarat|ketentuan|pengecualian|masa tunggu|premi|kontribusi|ujrah|tabarru|plan\b|produk|rider|santunan|rawat inap|brosur|resmi|terbaru|cari(in|kan)?\b|search|web|situs|website|link/i;
@@ -324,11 +324,11 @@
     return '\n\nSumber resmi prudentialsyariah.co.id:\n' + li(o.official) + (o.other && o.other.length ? '\n⚠ Google juga mengutip sumber non-resmi (' + o.other.map((x) => x.title).join(', ') + '); jangan dipakai sebagai dasar manfaat/premi/ketentuan.' : '');
   }
   function wantsSearch(req) {
-    if (req.emp !== 'lennon') return false;
+    if (req.emp !== 'lennon' && req.emp !== 'paul') return false;
     if (req.kind === 'task') return true;
     if (req.kind !== 'chat' && req.kind !== 'group') return false;
     const last = [].concat(req.messages || []).reverse().find((m) => m.role === 'user');
-    return !!(last && SEARCH_CHAT.lennon.test(String(last.content)));
+    return !!(last && SEARCH_CHAT[req.emp].test(String(last.content)));
   }
   async function callGemini(cfg, req, signal) {
     const contents = (req.messages || []).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
@@ -341,7 +341,7 @@
       generationConfig: { maxOutputTokens: req.kind === 'task' ? Math.max(req.maxTokens || 3500, 4096) : Math.max(req.maxTokens || 900, 64) }   // chat standar ±900 token; task panjang tetap lega
     };
     if (req.system) payload.systemInstruction = { parts: [{ text: req.system }] };
-    if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed — lewat Google Search
+    if (research) payload.tools = [{ googleSearch: {} }];                 // Lennon: tren/berita/sosmed · Paul: referensi desain — lewat Google Search
     if (bsearch) payload._office = { agent: 'bhola' };                     // Worker: Google Search dipaksa site:prudentialsyariah.co.id + saring sumber resmi
     const res = await gfetch(cfg, geminiUrl(cfg, model), { method: 'POST', signal, headers: geminiHeaders(cfg), body: JSON.stringify(payload) });
     const raw = await res.text();
@@ -400,6 +400,39 @@
     return notReadyReason();
   }
   const sleep = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); no(new AIError('abort', 'Dibatalkan.')); }); });
+  /* YokoOno (Social Media Specialist): alur 2 tahap lewat Worker → n8n.
+     yokoonoPreview(topic)                      → { draft, resumeUrl }   (tahap 1: n8n meracik naskah, belum diposting)
+     yokoonoPublish(draft, topic, resumeUrl)    → { message }            (tahap 2: naskah final/yang sudah diedit → diposting)
+     Melempar AIError dengan pesan yang siap ditampilkan. */
+  async function yokoonoCall(body, ms, signal) {
+    const cfg = effective();
+    if (!cfg.proxy) throw new AIError('config', 'Threads lewat Cloudflare Worker: pilih preset "Gemini via Cloudflare Worker" di ⚙ API.');
+    if (!KO.proxy.base()) throw new AIError('config', 'URL Worker belum diisi di ⚙ API.');
+    if (!KO.proxy.pin()) throw new AIError('config', 'PIN Kantor belum diisi. Tap tombol 🔑 PIN di atas.');
+    const to = withTimeout(ms, signal);
+    try {
+      let res;
+      try { res = await fetch(KO.proxy.base() + '/api/agents/yokoono/publish', { method: 'POST', signal: to.signal, headers: KO.proxy.headers({ 'content-type': 'application/json', 'X-Request-Id': KO.uid() + KO.uid() }), body: JSON.stringify(Object.assign({ agent: 'yokoono', role: 'Social Media Specialist', platform: 'threads' }, body)) }); }
+      catch (e) { if (e && e.name === 'AbortError') throw new AIError('timeout', 'Waktu habis menunggu n8n (' + Math.round(ms / 1000) + ' detik). Cek workflow di n8n.'); throw new AIError('network', 'Tidak bisa menghubungi Worker. Periksa URL Worker, internet, dan apakah worker.js terbaru sudah di-deploy.'); }
+      const raw = await res.text(); let j = null; try { j = JSON.parse(raw); } catch (e) { /* noop */ }
+      if (res.status === 401) { if (KO.ui && KO.ui.toast) KO.ui.toast('🔑 ' + KO.proxy.pinMessage); throw new AIError('pin', KO.proxy.pinMessage); }
+      if (res.status === 404) throw new AIError('config', 'Worker belum punya rute YokoOno. Deploy ulang worker.js terbaru (npx wrangler deploy).');
+      if (!res.ok || !j || j.ok === false) {
+        const msg = (j && (j.error && (j.error.message || j.error))) || ('HTTP ' + res.status);
+        throw new AIError(res.status === 429 ? 'rate' : 'http', String(msg).slice(0, 300));
+      }
+      return j;
+    } finally { to.done(); }
+  }
+  async function yokoonoPreview(topic, signal) {
+    const j = await yokoonoCall({ action: 'preview', topic: String(topic || '').trim().slice(0, 500) }, 90000, signal);
+    if (!j.draft) throw new AIError('empty', 'n8n tidak mengembalikan draft.');
+    return { draft: String(j.draft), resumeUrl: String(j.resumeUrl || '') };
+  }
+  async function yokoonoPublish(draft, topic, resumeUrl, signal) {
+    const j = await yokoonoCall({ action: 'publish', draft: String(draft || ''), topic: String(topic || '').trim().slice(0, 500), resumeUrl: resumeUrl || undefined }, 45000, signal);
+    return { ok: true, message: j.message || 'Naskah terkirim ke n8n untuk diposting.', detail: j.n8n };
+  }
   /* Mulai klip 8 dtk, tunggu selesai (poll tiap 10 dtk, maks ±6 mnt), kembalikan { uri }. */
   async function generateVideo(promptText, aspect, onTick, signal) {
     const why = videoReady(); if (why) throw new AIError('config', why);
@@ -666,6 +699,7 @@
       paul: ['Oke Bos! Aku susun jadi 5 panel dengan mili Varian B untuk hook dan Varian A untuk CTA.', 'Aku butuh naskahnya dulu, lalu kubuat breakdown visualnya.'],
       george: ['Kirim drafnya, Bos. Aku cek 5 kriteria: hook, anti-jargon, tone, akurasi, mobile.', 'Catatan awal: jangan ada klaim pasti untung, dan beri disclaimer bila perlu.'],
       bhola: ['Tenang, Bos. Kita rapikan dulu data dan asumsinya, baru hitungannya kususun bertahap.', 'Boleh. Aku siapkan tabel perbandingan proteksi dengan sumber dan asumsi yang jelas.'],
+      yokoono: ['Siap Bos! Aku susun postingan Threads-nya: hook tajam, isi singkat, hashtag secukupnya.', 'Noted. Kasih topiknya, nanti kubuat draf yang bold tapi tetap hangat.'],
       adit: ['Siap Bos! Aku atur jadwal follow-up dan reminder-nya, nada pesannya hangat, tidak menggurui.', 'Noted! Tanggal jatuh tempo dan review tahunan kucatat dulu, nanti kususun draf pesannya.']
     };
     return '[Simulasi] ' + pick(lines[emp.id]) + (t ? ' (soal: "' + t + (text.length > 60 ? '…' : '') + '")' : '');
@@ -689,7 +723,7 @@
 
   KO.ai = {
     AIError, effective, isApi, isBusy, cooldownLeft, trimContents, guardSize, builtinAvailable, notReadyReason, humanize,
-    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, diagnose, diagLabel: DIAG_LABEL, splitPanels, generateVideo, fetchVideoBlob, splitShots, videoPrompt, videoReady, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
+    chatRequest, groupRequest, taskRequest, complete, wantsSearch, wantsBholaSearch, bholaSources, jakartaNow, generatePanelImage, yokoonoPreview, yokoonoPublish, diagnose, diagLabel: DIAG_LABEL, splitPanels, generateVideo, fetchVideoBlob, splitShots, videoPrompt, videoReady, test, testN8n, useN8n, parseDeliverable, SIM_TAG,
     get isReal() { return effective().type !== 'simulation'; }
   };
 })();

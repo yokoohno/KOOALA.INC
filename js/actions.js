@@ -85,7 +85,8 @@
       paul: ['Siap Bos, aku meluncur ke ruang meeting!', 'Oke Bos, jadwal sudah kubereskan, jalan ke ruang meeting.'],
       george: ['Siap Bos, aku ke ruang meeting sekarang.', 'Oke Bos, catatan QC kubawa, jalan ke ruang meeting!'],
       bhola: ['Siap Bos, data polis kubawa, aku ke ruang meeting.', 'Oke Bos, simulasi hitungannya kubawa — jalan ke ruang meeting!'],
-      adit: ['Siap Bos, jadwal follow-up kubawa, meluncur ke ruang meeting!', 'Oke Bos, aku ke ruang meeting sekarang.']
+      adit: ['Siap Bos, jadwal follow-up kubawa, meluncur ke ruang meeting!', 'Oke Bos, aku ke ruang meeting sekarang.'],
+      yokoono: ['Siap Bos, ide postingannya kubawa ke ruang meeting.', 'Oke Bos, aku ke ruang meeting sekarang.']
     },
     end: {
       mili: ['Oke, meeting selesai. Balik ke meja, jangan lupa task-nya digas ya.', 'Bubar jalan, tim. Kita lanjut kerja!'],
@@ -94,7 +95,8 @@
       paul: ['Oke Bos, kembali ke meja, lanjut produksi!', 'Siap, bubar meeting — aku balik ke meja.'],
       george: ['Siap Bos, balik ke meja dan lanjut QC.', 'Oke, meeting selesai — kembali kerja!'],
       bhola: ['Siap Bos, balik ke meja dan lanjut merapikan data.', 'Oke, meeting selesai — lanjut hitung!'],
-      adit: ['Siap Bos, balik ke meja, jadwal reminder lanjut kususun.', 'Oke, meeting selesai — kembali kerja!']
+      adit: ['Siap Bos, balik ke meja, jadwal reminder lanjut kususun.', 'Oke, meeting selesai — kembali kerja!'],
+      yokoono: ['Siap Bos, balik ke meja, lanjut menyusun postingan.', 'Oke, meeting selesai — kembali kerja!']
     }
   };
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -129,6 +131,7 @@
     george: 'Audit materi di bawah dengan 5 kriteria QC dan checklist yang tersedia, lalu tulis versi final yang siap dipakai.',
     bhola: 'Siapkan data dasar & simulasi hitungan yang rapi untuk topik di bawah (asumsi jelas, tanpa angka karangan), supaya bisa dipakai Ringo dan Paul.',
     adit: 'Susun jadwal follow-up/reminder dan draf pesan reminder yang hangat untuk topik di bawah (draf saja, belum dikirim).',
+    yokoono: 'Susun draf postingan Threads (hook, isi singkat maks 500 karakter, 3-5 hashtag) untuk topik di bawah. Draf saja; publikasi hanya lewat tombol Auto-Post.',
     mili: 'Pertimbangkan arahan Owner di bawah dan kerjakan sesuai peranmu.',
     lennon: 'Kembangkan materi di bawah menjadi ide/angle baru yang lebih tajam.'
   };
