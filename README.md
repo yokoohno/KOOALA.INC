@@ -206,3 +206,11 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 - Lampu berdiri dekat ruang meeting dihapus.
 - Lemari kecil di belakang Mili diganti meja kecil + printer mini, menempel sekat kaca.
 - Sekat kaca kecil searah sekat Adit, memisahkan meja YokoOno dari meja Lennon & Paul.
+
+## v59 — UI frosted glass (iOS/iPadOS)
+- Hanya `css/style.css` (blok v59 di akhir) + `sw.js` (versi cache). Tidak ada perubahan JS/layout/z-index.
+- Kaca: `backdrop-filter` + `-webkit-backdrop-filter` pada panel chat, modal, menu, toast, chip/jam/tombol HUD; border 1px semi-transparan + highlight atas.
+- Bubble: tanpa blur (supaya scroll ringan), membulat 20px, agen = kaca terang + aksen warna agen di kiri, user = kuning gradien.
+- Tab = segmented control iOS; input = pill kaca gelap; tombol kirim bulat.
+- Variabel yang bisa di-tweak (blok `:root` v59): `--g-blur-panel`, `--g-blur-chip`, `--g-sat`, `--g-panel`, `--g-pop`, `--g-card`, `--g-card2`, `--g-field`, `--g-line`, `--g-hi`.
+- Fallback otomatis solid bila browser tanpa backdrop-filter atau iOS "Reduce Transparency" aktif.
