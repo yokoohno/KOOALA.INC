@@ -200,3 +200,9 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 - Logo laptop Yoko diganti ke lingkaran irisan.
 - **Meja Mili digeser ke kiri**, menempel dekat sekat kaca sofa (x −8.4); jalur keluar kursi ikut dipindah.
+
+## v57
+- Chat YokoOno: tab Task dan Hasil dihapus (tinggal Chat dan Threads).
+- Lampu berdiri dekat ruang meeting dihapus.
+- Lemari kecil di belakang Mili diganti meja kecil + printer mini, menempel sekat kaca.
+- Sekat kaca kecil searah sekat Adit, memisahkan meja YokoOno dari meja Lennon & Paul.
