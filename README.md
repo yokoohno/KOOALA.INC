@@ -214,3 +214,7 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 - Tab = segmented control iOS; input = pill kaca gelap; tombol kirim bulat.
 - Variabel yang bisa di-tweak (blok `:root` v59): `--g-blur-panel`, `--g-blur-chip`, `--g-sat`, `--g-panel`, `--g-pop`, `--g-card`, `--g-card2`, `--g-field`, `--g-line`, `--g-hi`.
 - Fallback otomatis solid bila browser tanpa backdrop-filter atau iOS "Reduce Transparency" aktif.
+
+## v60
+- **Adit:** sepatu denim blue tua (lebih gelap dari jaket), rambut mullet (sisi pendek, belakang panjang meruncing; topi New Era tetap), celana cargo dengan kantong tempel di sisi paha.
+- **YokoOno:** kalung emas (rantai V + liontin permata) dan jam tangan di pergelangan kiri.
