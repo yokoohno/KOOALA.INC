@@ -15,12 +15,12 @@
   const S0 = -1.2;                               // posisi kursi/monitor di meja (lokal x)
   /* Blok meja tim 3×2: 2 baris meja panjang (ukuran total tetap 14 × 2.4) yang saling berhadapan, tiap baris dibagi 3 slot PC.
      Baris belakang (utara, z kecil): Lennon · Ringo · Bhola. Baris depan (selatan): Paul · George · Adit. Meja Mili (Founder) terpisah. */
-  const AD = { cx: -3.8, zc: -4.0 };             // meja Founder (Mili): terpisah, dekat kopi / rak buku / lounge
-  const ROW_X0 = 1.2, ROW_LEN = 14.0, ROW_CX = ROW_X0 + ROW_LEN / 2, SLOT_W = ROW_LEN / 3;
+  const AD = { cx: -5.85, zc: -4.0 };             // meja Founder (Mili): terpisah, dekat kopi / rak buku / lounge
+  const ROW_X0 = 2.2, ROW_LEN = 14.0, ROW_CX = ROW_X0 + ROW_LEN / 2, SLOT_W = ROW_LEN / 3;
   const SLOTX = [0, 1, 2].map((i) => ROW_X0 + SLOT_W * (i + 0.5));   // pusat tiap slot (x dunia)
   const ROW_ZB = 3.6, ROW_ZF = ROW_ZB + DESK_D;                      // baris belakang & depan menempel rapat (tanpa celah)
   const LAYOUT = {
-    mili:   { cx: AD.cx, zc: AD.zc, back: true, around: 0.9, sx: AD.cx - S0 },   // Founder; keluar kursi lewat ujung kanan meja (x 0.9) lalu ke lorong
+    mili:   { cx: AD.cx, zc: AD.zc, back: true, around: -3.0, sx: AD.cx - S0 },   // Founder; keluar kursi lewat ujung kanan meja (x −3.0) lalu ke lorong
     lennon: { sx: SLOTX[0], zc: ROW_ZB, back: true,  slot: 0 },  // Ideator
     ringo:  { sx: SLOTX[1], zc: ROW_ZB, back: true,  slot: 1 },  // Scriptwriter
     bhola:  { sx: SLOTX[2], zc: ROW_ZB, back: true,  slot: 2 },  // Librarian & Financial Planner
@@ -28,7 +28,7 @@
     george: { sx: SLOTX[1], zc: ROW_ZF, back: false, slot: 1 },  // QC
     adit:   { sx: SLOTX[2], zc: ROW_ZF, back: false, slot: 2 },  // Client & Reminder
     // Social Media Specialist: meja pendek 1 PC di sisi barat blok tim, DIPUTAR 90° → YokoOno menghadap ke timur (ke arah Lennon di baris belakang & Paul di baris depan)
-    yokoono:{ back: false, yaw: -Math.PI / 2, seat: { x: -2.2, z: 4.8, rot: Math.PI / 2 }, side: { x: -3.6, z: 4.8 }, exit: { x: -3.6, z: 4.8 } }
+    yokoono:{ back: false, yaw: -Math.PI / 2, seat: { x: -1.2, z: 4.8, rot: Math.PI / 2 }, side: { x: -2.6, z: 4.8 }, exit: { x: -2.6, z: 4.8 } }
   };
   const ZB = -0.2, ZF = 10.2;                    // lorong di belakang baris belakang & di depan baris depan
   const TBL = { x: -11, z: 6.25 };               // pusat meja biliar: tepat di tengah antara sekat lounge/sofa (z −0.5) dan sekat Gaming Room (z 13)
@@ -600,10 +600,10 @@
     addLamp(TBL.x + 1, 8, TBL.z - 1, 0xfff0d0, 26, 0.9);
 
     // lampu di atas area meja kerja
-    addLamp(8, 8, 4.8, 0xffeccc, 32, 0.9);
+    addLamp(9, 8, 4.8, 0xffeccc, 32, 0.9);
     // lampu tambahan agar malam hari meja kerja & sudut ruangan tetap terang (menyala otomatis bersama lampu lain saat gelap)
-    addLamp(2.5, 7.5, 4.8, 0xffeccc, 26, 0.8); addLamp(14.0, 7.5, 4.8, 0xffeccc, 26, 0.8);   // kiri & kanan blok meja tim
-    addLamp(-4.0, 7.0, -5.0, 0xffe6c0, 24, 0.8);                                              // meja Mili
+    addLamp(3.5, 7.5, 4.8, 0xffeccc, 26, 0.8); addLamp(15.0, 7.5, 4.8, 0xffeccc, 26, 0.8);   // kiri & kanan blok meja tim
+    addLamp(-3.0, 7.0, -5.0, 0xffe6c0, 24, 0.8);                                              // meja Mili
     addLamp(-14.0, 7.0, -6.0, 0xffd9b0, 24, 0.7);                                             // lounge
     addLamp(9.0, 7.0, 11.5, 0xffeccc, 30, 0.6);                                               // lorong depan
 
@@ -673,18 +673,28 @@
     m.position.set(x, y, z); if (back) m.rotation.y = Math.PI; parent.add(m); return m;
   }
   /* MacBook Pro untuk Mili: bodi space-gray, dek keyboard + trackpad, layar terbuka agak condong ke belakang, logo pacman di punggung layar. */
-  function makeLaptop(parent, owner, x, z) {
+  /* emblem jeruk (irisan citrus) orisinal untuk laptop warna citrus: kulit oranye, kulit putih, daging kuning, 8 sekat. Lokal +z = arah luar punggung layar. */
+  function citrusLogo(parent, r, x, y, z) {
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = Math.PI; parent.add(g);
+    const disc = (rr, col, k) => { const m = new T.Mesh(new T.CircleGeometry(rr, 32), new T.MeshLambertMaterial({ color: col, side: T.DoubleSide })); m.position.z = k * 0.004; g.add(m); return m; };
+    disc(r, '#f08a1c', 0); disc(r * 0.88, '#fff1c1', 1); disc(r * 0.78, '#ffc93c', 2);
+    for (let i = 0; i < 8; i++) { const s = new T.Mesh(new T.PlaneGeometry(r * 0.04, r * 1.5), new T.MeshLambertMaterial({ color: '#fff1c1', side: T.DoubleSide })); s.rotation.z = i * Math.PI / 8; s.position.z = 3 * 0.004; g.add(s); }
+    disc(r * 0.1, '#fff1c1', 4);
+    return g;
+  }
+  function makeLaptop(parent, owner, x, z, o) {
+    o = o || {};
     const g = new T.Group(); g.position.set(x, DESK_Y, z); parent.add(g);
-    const W = 1.9, D = 1.25, LH = 1.2, base = box(g, W, 0.08, D, 0, 0.04, 0.85, '#a3a7b0');
+    const W = 1.9, D = 1.25, LH = 1.2, base = box(g, W, 0.08, D, 0, 0.04, 0.85, o.base || '#a3a7b0');
     box(g, 1.62, 0.012, 0.52, 0, 0.086, 0.74, '#2a2d35', { cast: false });          // area keyboard
     box(g, 0.62, 0.01, 0.36, 0, 0.085, 1.2, '#b9bdc6', { cast: false });            // trackpad
     const hinge = new T.Group(); hinge.position.set(0, 0.08, 0.24); hinge.rotation.x = -0.3; g.add(hinge);   // layar condong ke belakang
-    const lid = box(hinge, W, LH, 0.05, 0, LH / 2, 0, '#8e929c');                    // tutup layar (space gray)
+    const lid = box(hinge, W, LH, 0.05, 0, LH / 2, 0, o.lid || '#8e929c');                    // tutup layar (space gray)
     box(hinge, W - 0.04, LH - 0.04, 0.01, 0, LH / 2, 0.028, '#0b0c10', { cast: false });   // bezel hitam tipis
     const sw = 1.76, sh = 1.1, cvs = document.createElement('canvas'); cvs.width = 320; cvs.height = Math.round(320 * sh / sw);
     const tex = new T.CanvasTexture(cvs), sm = new T.MeshBasicMaterial({ map: tex });
     const screen = new T.Mesh(new T.PlaneGeometry(sw, sh), sm); screen.position.set(0, LH / 2 + 0.01, 0.035); hinge.add(screen);
-    pacLogo(hinge, 0.17, 0, LH / 2, -0.027, '#e9ebef', true);                        // logo besar di punggung layar
+    pacLogo(hinge, 0.17, 0, LH / 2, -0.027, '#e9ebef', true);   // logo besar di punggung layar
     const m = { owner, canvas: cvs, ctx: cvs.getContext('2d'), tex, mat: sm, lines: [], last: 0, state: '', scroll: 0 };
     for (let i = 0; i < 14; i++) m.lines.push(genLine());
     if (owner) { lid.userData.emp = owner; screen.userData.emp = owner; base.userData.emp = owner; pickables.push(lid, screen, base); }
@@ -750,9 +760,10 @@
     if (dual) {                                                  // Paul: 2 iMac miring sedikit ke dalam
       makeMonitor(g, 1.8, 1.12, owner, 0.32, lc - 1.05, 0.1, true);       // 2 × iMac
       makeMonitor(g, 1.8, 1.12, owner, -0.32, lc + 1.05, 0.1, true);
-    } else if (e.look === 'mili' || e.look === 'lennon') makeLaptop(g, owner, lc, 0.1);  // Mili & Lennon: MacBook Pro (keyboard & trackpad menyatu)
+    } else if (e.look === 'yoko') makeLaptop(g, owner, lc, 0.1, { lid: '#e6dc4a', base: '#d8cf3f' });   // YokoOno: MacBook Neo warna citrus, emblem irisan jeruk
+    else if (e.look === 'mili' || e.look === 'lennon') makeLaptop(g, owner, lc, 0.1);  // Mili & Lennon: MacBook Pro (keyboard & trackpad menyatu)
     else makeMonitor(g, 2.2, 1.3, owner, 0, lc, 0.1);
-    if (e.look !== 'mili' && e.look !== 'lennon') {
+    if (e.look !== 'mili' && e.look !== 'lennon' && e.look !== 'yoko') {
       box(g, 1.7, 0.07, 0.55, lc, DESK_Y + 0.035, 0.92, '#f4f4f8');             // keyboard
       box(g, 0.3, 0.06, 0.45, lc + dir * 1.3, DESK_Y + 0.03, 0.9, '#f4f4f8');   // mouse
     }
@@ -828,7 +839,7 @@
     buildDesk(AD.cx, AD.zc, true, KO.byId('mili'), 4.6);                   // meja Mili dipendekkan (1 laptop) → tidak banyak ruang kosong
     buildDeskRow(true, ['lennon', 'ringo', 'bhola']);
     buildDeskRow(false, ['paul', 'george', 'adit']);
-    buildDesk(0.0, 4.8, false, KO.byId('yokoono'), 4.8, -Math.PI / 2, 0);  // meja YokoOno: pas 1 PC, diputar menghadap timur; sumbu panjang di sepanjang z 2.7…6.9, x −1.4…1.0 (meja tim mulai x 1.2)
+    buildDesk(1.0, 4.8, false, KO.byId('yokoono'), 4.8, -Math.PI / 2, 0);  // meja YokoOno: pas 1 PC, diputar menghadap timur; sumbu panjang di sepanjang z 2.7…6.9, x −1.4…1.0 (meja tim mulai x 1.2)
     buildDeskGlass();
     KO.TEAM.forEach((e) => { const s = seatOf(e.id), L = LAYOUT[e.id]; chair(s.x, s.z, CHAIR_COLOR, L.yaw !== undefined ? L.yaw : (L.back ? Math.PI : 0)); });
   }
@@ -943,7 +954,7 @@
       box(body, 0.55, 0.18, 1.04, -0.55, 2.0, 0, dk, { cast: false }); box(body, 0.55, 0.18, 1.04, 0.55, 2.0, 0, dk, { cast: false });   // kerah
       box(body, 0.09, 0.09, 0.07, -0.48, 0.45, F + 0.04, '#e8fffb', { cast: false });                                                  // kancing blazer
     } else if (e.look === 'george' || e.look === 'paul' || e.look === 'adit') {       // jaket denim terbuka: kerah, saku dada, kaus putih
-      const dk = e.look === 'george' ? '#2d5683' : '#15171d', st = e.look === 'george' ? '#e9c46a' : e.look === 'adit' ? '#e07a5f' : '#8b93a7';
+      const dk = e.look === 'george' ? '#2d5683' : e.look === 'adit' ? '#2c527f' : '#15171d', st = e.look === 'george' ? '#e9c46a' : e.look === 'adit' ? '#e07a5f' : '#8b93a7';
       box(body, 0.8, 1.7, 0.05, 0, 1.1, F - 0.02, e.tee, { cast: false });
       box(body, 0.14, 1.8, 0.06, -0.47, 1.05, F, dk, { cast: false }); box(body, 0.14, 1.8, 0.06, 0.47, 1.05, F, dk, { cast: false });               // lis/jahitan depan
       box(body, 0.5, 0.2, 1.05, -0.58, 2.03, 0, dk, { cast: false }); box(body, 0.5, 0.2, 1.05, 0.58, 2.03, 0, dk, { cast: false });                  // kerah
@@ -1022,7 +1033,8 @@
     if (e.look === 'george') { hb(1.42, 0.3, 0.2, 0, 1.12, 0.66); hb(0.24, 1.6, 1.3, -0.72, 0.6, -0.05); hb(0.24, 1.6, 1.3, 0.72, 0.6, -0.05); hb(1.42, 1.7, 0.26, 0, 0.55, -0.7); }
     function arm(side) {
       const p = new T.Group(); p.position.set(side * 1.45, 1.85, 0); body.add(p);
-      box(p, 0.9, 1.5, 0.9, 0, -0.75, 0, e.shirt); box(p, 0.9, 0.55, 0.9, 0, -1.72, 0, e.skin);
+      box(p, 0.9, 1.5, 0.9, 0, -0.75, 0, e.look === 'yoko' ? e.skin : e.shirt); box(p, 0.9, 0.55, 0.9, 0, -1.72, 0, e.skin);   // YokoOno: dress tanpa lengan → lengan polos
+      if (e.look === 'yoko') box(p, 0.5, 0.34, 0.94, -side * 0.18, -0.12, 0, e.dress, { cast: false });                      // tali bahu dress (tipis)
       return p;
     }
     const armL = arm(-1), armR = arm(1);
@@ -1035,7 +1047,7 @@
       const p = new T.Group(); p.position.set(side * 0.5, 0, 0); root.add(p);
       box(p, 0.95, 1.7, 0.95, 0, -0.85, 0, e.pants);
       if (e.sock) box(p, 1.0, 0.5, 1.0, 0, -1.45, 0, e.sock);
-      if (e.boot) box(p, 1.03, 1.25, 1.03, 0, -1.08, 0, e.boot, { cast: false });   // boot tinggi merah (selutut)
+      if (e.boot) box(p, 1.03, 0.8, 1.03, 0, -1.4, 0, e.boot, { cast: false });     // boot merah setinggi betis (pendek, di bawah lutut)
       box(p, 0.98, 0.5, 1.1, 0, -1.85, 0.08, e.shoe || '#2a2f3d');
       return p;
     }
@@ -1200,7 +1212,7 @@
 
   function buildNav() {
     const N = KO.nav;
-    N.addNode('A_W', -3.5, ZB); N.addNode('A_M', 8.0, ZB); N.addNode('F_W', -3.5, ZF); N.addNode('F_M', 8.0, ZF);
+    N.addNode('A_W', -3.5, ZB); N.addNode('A_M', 9.0, ZB); N.addNode('F_W', -3.5, ZF); N.addNode('F_M', 9.0, ZF);
     N.addNode('R_N', 17.2, ZB); N.addNode('M_hub', 14.2, ZB); N.addNode('R_S', 17.2, ZF);
     N.addNode('C_hub', PANTRY.x, -6.0);
     N.addNode('S_hub', -10.2, -1.3); N.addNode('S_pre', SOFA.x + 2.2, -1.6);

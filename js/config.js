@@ -42,7 +42,7 @@
     },
     {
       id: 'adit', name: 'Adit', role: 'Client & Reminder Specialist', short: 'Client & Reminder',
-      color: '#e07a5f', shirt: '#232730', tee: '#f7f8fa', pants: '#c85a32', shoe: '#181a20', skin: '#eec39a', hair: '#241812',
+      color: '#e07a5f', shirt: '#3b67a3', tee: '#f7f8fa', pants: '#c85a32', shoe: '#3b67a3', skin: '#eec39a', hair: '#241812',
       look: 'adit', kinds: ['client'], monitors: 1,
       blurb: 'Mengelola jadwal follow-up nasabah, pengingat jatuh tempo premi & review polis, dan pesan pengingat yang hangat.'
     },
