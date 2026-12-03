@@ -32,12 +32,12 @@
   };
   const ZB = -0.2, ZF = 10.2;                    // lorong di belakang baris belakang & di depan baris depan
   const TBL = { x: -11, z: 6.25 };               // pusat meja biliar: tepat di tengah antara sekat lounge/sofa (z −0.5) dan sekat Gaming Room (z 13)
-  const MEET = { x: 15.8, z: -6.0 };             // meja bundar area diskusi (kanan-belakang)
-  const PANTRY = { x: 8.2, z: ROOM.z0 + 1.0 };   // meja & mesin kopi (menempel dinding belakang)
+  const MEET = { x: 14.5, z: -6.0 };             // meja bundar area diskusi: x = tengah antara sekat kaca (GLASS_X1 = 9.0) dan dinding kanan (ROOM.x1 = 20) → (9.0 + 20) / 2. Ubah bila GLASS_X1 berubah
+  const PANTRY = { x: 5.8, z: ROOM.z0 + 1.0 };   // meja & mesin kopi (menempel dinding belakang). v69: digeser 2.4 ke kiri bersama sekat meeting (sebelumnya x 8.2)
   const WATER = { x: PANTRY.x - 3.7, z: ROOM.z0 + 0.95 };      // dispenser galon (di kiri mesin kopi)
-  const BOARD_Z = ROOM.z0 + 1.6;                 // berdiri di depan papan tugas ruang meeting (dinding belakang x 15.8)
+  const BOARD_Z = ROOM.z0 + 1.6;                 // berdiri di depan papan tugas ruang meeting (dinding belakang, sejajar meja bundar MEET.x)
   const SOFA = { x: -18.3, z: -4.2 };            // sofa menempel dinding kiri, menghadap +x
-  const GLASS_X1 = 11.4, GLASS_X2 = -8.4;        // sekat kaca: meeting|kopi dan Art Director|lounge
+  const GLASS_X1 = 9.0, GLASS_X2 = -8.4;         // sekat kaca: meeting|kopi dan Art Director|lounge. v69: GLASS_X1 digeser 2.4 ke kiri (sebelumnya 11.4) → area meeting lebih luas; meja kopi (PANTRY.x) harus tetap di kiri sekat ini (tepi kanan meja = PANTRY.x + 2.8)
   const CLOTH_Y = 1.55;
   const CHAIR_COLOR = '#282b33';                 // abu-abu arang (kursi gaming: hitam & abu-abu saja)
 
@@ -189,6 +189,29 @@
   }
 
   /* whiteboard Kanban kecil + sticky notes warna-warni */
+  /* jam dinding bulat (analog) — jarum mengikuti waktu simulasi/jam aplikasi lewat S.setTime */
+  const clockHands = { h: null, m: null };
+  function buildClock(g, lx, y) {
+    const cg = new T.Group(); cg.position.set(lx, y, 0); g.add(cg);
+    const R = 1.15, ring = new T.Mesh(new T.CylinderGeometry(R, R, 0.22, 36), new T.MeshLambertMaterial({ color: '#5b4330' }));
+    ring.rotation.x = Math.PI / 2; ring.position.z = 0.11; cg.add(ring);
+    const faceTex = canvasTex(256, 256, (x, w, h) => {
+      x.fillStyle = '#f7f2e7'; x.beginPath(); x.arc(w / 2, h / 2, w / 2, 0, 7); x.fill();
+      x.strokeStyle = '#1b1c21'; x.fillStyle = '#1b1c21'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 30px system-ui, sans-serif';
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6, c = Math.cos(a), sn = Math.sin(a), big = i % 3 === 0;
+        x.lineWidth = big ? 6 : 3; x.beginPath(); x.moveTo(w / 2 + sn * (big ? 98 : 106), h / 2 - c * (big ? 98 : 106)); x.lineTo(w / 2 + sn * 118, h / 2 - c * 118); x.stroke();
+        if (big) x.fillText(String(i === 0 ? 12 : i), w / 2 + sn * 76, h / 2 - c * 76 + 2);
+      }
+    }).tex;
+    const face = new T.Mesh(new T.CircleGeometry(R * 0.93, 36), new T.MeshBasicMaterial({ map: faceTex })); face.position.z = 0.225; cg.add(face);
+    const hand = (len, wd, col, z) => { const pv = new T.Group(); pv.position.z = z; cg.add(pv); box(pv, wd, len, 0.04, 0, len / 2 - 0.08, 0, col, { cast: false }); return pv; };
+    clockHands.h = hand(0.62, 0.12, '#1b1c21', 0.25); clockHands.m = hand(0.9, 0.08, '#1b1c21', 0.28);
+    const cap = new T.Mesh(new T.CircleGeometry(0.1, 16), new T.MeshBasicMaterial({ color: '#d7263d' })); cap.position.z = 0.32; cg.add(cap);
+    setClockHands(simHour);
+  }
+  function setClockHands(h) { if (!clockHands.h) return; clockHands.h.rotation.z = -((h % 12) / 12) * Math.PI * 2; clockHands.m.rotation.z = -(h % 1) * Math.PI * 2; }
+
   function buildKanban(g, lx, y) {
     const bw = 6.2, bh = 3.8, TW = 1024, TH = Math.round(TW * bh / bw);
     const tex = canvasTex(TW, TH, (x, w, h) => {
@@ -259,12 +282,13 @@
     wallGroup('front', (PM.x1 + ROOM.x1) / 2, ROOM.z1, Math.PI, ROOM.x1 - PM.x1, '#8a7d72');   // dinding depan mulai x −0.8; sisi kiri = Gaming Room (x < −8.4) dan Pantry Room (−8.4…−0.8): dinding rendah + pintu
 
     // jendela (hanya di tempat yang bebas dari rak/mesin kopi di depannya)
-    const WMID = (GLASS_X1 + GLASS_X2) / 2;                                // dua jendela dipusatkan di antara kedua sekat kaca (jarak bersih kiri = kanan ≈ 4.3)
+    const LOGO_X = (GLASS_X2 + (WATER.x - 0.8)) / 2;                       // v69: papan logo di tengah antara sekat sofa/lounge (GLASS_X2) dan tepi kiri dispenser air (WATER.x − 0.8)
     // dua jendela tengah dihapus: papan logo kooala.inc pindah ke tempat itu (tinggi papan tetap)
     windowAt(left, -(-4.2 - CZ), 5.0, 4.6, 3.8);                          // lounge (di atas sandaran sofa)
     windowAt(right, MEET.z - CZ, 5.0, 4.6, 3.8);                          // area diskusi
-    buildLogo(back, WMID, 7.78 - 3.3 * LOGO_SCALE / 2);                    // papan logo di dinding belakang, di tengah antara dua sekat kaca (sisi atas sama seperti sebelumnya)
-    buildKanban(back, 15.8, 4.9);                                         // papan tugas = "whiteboard" area diskusi
+    buildLogo(back, LOGO_X, 7.78 - 3.3 * LOGO_SCALE / 2);                  // papan logo di dinding belakang, jarak bersih kiri ≈ kanan terhadap sekat sofa & dispenser (tinggi tetap)
+    buildClock(right, 4.8 - CZ, 7.0);                                      // jam dinding bulat di dinding kanan, sejajar baris meja agent (z 4.8). lx = z − CZ
+    buildKanban(back, MEET.x, 4.9);                                         // papan tugas = "whiteboard" area diskusi
     buildCueRack(left, -(TBL.z - CZ));                                    // rak tongkat biliar di dinding kiri, sejajar meja biliar
 
     // sekat kaca + dinding rendah lounge. Celah (± 4 unit) antara ujung kaca dan dinding rendah = jalan masuk lounge
@@ -1370,18 +1394,18 @@
     billiard: [{ node: 'B_E', pts: () => ring.path(KO.nav.pos('B_E'), { x: TBL.x - 4.9, z: TBL.z }), pose: 'stand', rot: Math.PI / 2 },    // pemain 1: tanda X di ujung barat meja (atas), menghadap cue ball & susunan bola target — break shot dari sini
                { node: 'B_E', pts: [[TBL.x + 4.9, TBL.z - 0.9]], pose: 'stand', rot: -Math.PI / 2 }],                                      // pemain 2: ujung timur (sisi susunan bola)
     water: [{ node: 'C_hub', pts: [[WATER.x, WATER.z + 2.4]], pose: 'coffee', rot: Math.PI }],                       // jalan-jalan: ambil air di dispenser
-    board: [{ node: 'M_hub', pts: [[12.1, -3.0], [12.1, BOARD_Z], [14.4, BOARD_Z]], pose: 'stand', rot: Math.PI },   // jalan-jalan: lihat papan task (ruang meeting)
-            { node: 'M_hub', pts: [[12.1, -3.0], [12.1, BOARD_Z], [17.2, BOARD_Z]], pose: 'stand', rot: Math.PI }]
+    board: [{ node: 'M_hub', pts: [[MEET.x - 3.7, -3.0], [MEET.x - 3.7, BOARD_Z], [MEET.x - 1.4, BOARD_Z]], pose: 'stand', rot: Math.PI },   // jalan-jalan: lihat papan task (ruang meeting)
+            { node: 'M_hub', pts: [[MEET.x - 3.7, -3.0], [MEET.x - 3.7, BOARD_Z], [MEET.x + 1.4, BOARD_Z]], pose: 'stand', rot: Math.PI }]
   };
   /* ruang meeting: 4 kursi mengelilingi meja bundar + 1 titik berdiri di sisi depan meja (untuk agen ke-5). Urutan = prioritas pengisian.
-     Kursi belakang dicapai lewat jalur samping (x 12.1 / 19.3) agar tidak menembus kursi/meja/sekat kaca. */
+     Kursi belakang dicapai lewat jalur samping (x = MEET.x − 3.7 / MEET.x + 3.5) agar tidak menembus kursi/meja/sekat kaca. */
   (function () {
     const d = 2.8 * Math.SQRT1_2, mx = MEET.x, mz = MEET.z, face = (dx, dz) => Math.atan2(-dx, -dz);
     SLOT.meeting = [
       { node: 'M_hub', pts: [[mx - d, mz + d]], pose: 'desk', rot: face(-d, d) },                                       // kursi kiri-depan
       { node: 'M_hub', pts: [[mx + d, mz + d]], pose: 'desk', rot: face(d, d) },                                        // kursi kanan-depan
-      { node: 'M_hub', pts: [[12.1, -3.0], [12.1, mz - d], [mx - d, mz - d]], pose: 'desk', rot: face(-d, -d) },   // kursi kiri-belakang
-      { node: 'M_hub', pts: [[19.3, -3.2], [19.3, mz - d], [mx + d, mz - d]], pose: 'desk', rot: face(d, -d) },          // kursi kanan-belakang
+      { node: 'M_hub', pts: [[mx - 3.7, -3.0], [mx - 3.7, mz - d], [mx - d, mz - d]], pose: 'desk', rot: face(-d, -d) },   // kursi kiri-belakang
+      { node: 'M_hub', pts: [[mx + 3.5, -3.2], [mx + 3.5, mz - d], [mx + d, mz - d]], pose: 'desk', rot: face(d, -d) },          // kursi kanan-belakang
       { node: 'M_hub', pts: [[mx, mz + 3.1]], pose: 'stand', rot: Math.PI },                                           // berdiri di sisi depan meja
       { node: 'M_hub', pts: [[mx - 2.4, mz + 3.4]], pose: 'stand', rot: Math.PI },                                     // berdiri (agen ke-6), kiri
       { node: 'M_hub', pts: [[mx + 2.4, mz + 3.4]], pose: 'stand', rot: Math.PI },                                     // berdiri (agen ke-7), kanan
@@ -1766,7 +1790,7 @@
 
   /* ====== antar-karakter tidak saling tembus: yang berjalan menyingkir dari yang lain (jalur kanan saat berpapasan) ====== */
   const AVOID_R = 1.4;                              // jarak minimum antar-pusat badan (badan 1.2 lebar + sedikit ruang)
-  const KEEP = [[2.0, 16.5, 2.3, 7.3], [-0.25, 2.0, 2.4, 7.2], [-8.2, -3.5, -5.3, -2.7], [5.3, 11.1, -12, -10], [3.7, 5.3, -12, -10.3], [-14.5, -7.5, 5.4, 9.6], [-2.95, -0.95, 14.9, 21.1], [-6.7, -0.7, 22.9, 24.6], [-8.4, -6.5, -11.5, -9.7]];   // meja kerja (cluster), meja Founder, pantry, dispenser, meja biliar
+  const KEEP = [[2.0, 16.5, 2.3, 7.3], [-0.25, 2.0, 2.4, 7.2], [-8.2, -3.5, -5.3, -2.7], [2.9, 8.7, -12, -10], [1.3, 2.9, -12, -10.3], [-14.5, -7.5, 5.4, 9.6], [-2.95, -0.95, 14.9, 21.1], [-6.7, -0.7, 22.9, 24.6], [-8.4, -6.5, -11.5, -9.7]];   // meja kerja (cluster), meja Founder, pantry, dispenser, meja biliar
   function pushOutOfFurniture(c) {
     for (const r of KEEP) {
       if (c.x > r[0] && c.x < r[1] && c.z > r[2] && c.z < r[3]) {
@@ -1940,7 +1964,7 @@
 
   S.setTime = function (minutes) {
     if (!scene) return;
-    const h = minutes / 60; simHour = h;
+    const h = minutes / 60; simHour = h; setClockHands(h);
     let i = 0; while (i < KEYS.length - 2 && h >= KEYS[i + 1][0]) i++;
     const a = KEYS[i], b = KEYS[i + 1], f = Math.max(0, Math.min(1, (h - a[0]) / (b[0] - a[0])));
     const sky = new T.Color(); lerpColor(sky, a[1], b[1], f);
