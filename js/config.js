@@ -18,7 +18,7 @@
     },
     {
       id: 'ringo', name: 'Ringo', role: 'Scriptwriter Agent', short: 'Scriptwriter',
-      color: '#ff9ec4', shirt: '#c93b44', tee: '#f7f8fa', pants: '#1f222a', shoe: '#181a20', skin: '#f1c49a', hair: '#6a4a2b',
+      color: '#e63946', shirt: '#c93b44', tee: '#f7f8fa', pants: '#1f222a', shoe: '#181a20', skin: '#f1c49a', hair: '#6a4a2b',
       look: 'ringo', kinds: ['script'], spot: 'sofa1', monitors: 1,
       blurb: 'Menulis naskah, dialog panel, caption, dan CTA halus.'
     },
@@ -48,9 +48,9 @@
     },
     {
       id: 'yokoono', name: 'YokoOno', role: 'Social Media Specialist', short: 'Social Media',
-      color: '#e63946', shirt: '#101014', dress: '#101014', skirt: '#101014', pants: '#f3d9bf', skin: '#f3d9bf', hair: '#0b0b0f', shoe: '#d7263d', boot: '#d7263d',
+      color: '#ff9ec4', shirt: '#101014', dress: '#101014', skirt: '#101014', pants: '#f3d9bf', skin: '#f3d9bf', hair: '#0b0b0f', shoe: '#ff8fb8', boot: '#ff8fb8',
       look: 'yoko', kinds: ['social'], monitors: 1,
-      visual: 'Wanita bergaya ikonik avant-garde ala istri John Lennon: rambut hitam panjang keriting (curly), tanpa kacamata, ekspresi artistik dan bold. Memakai dress pendek hitam dan sepatu boot tinggi merah.',
+      visual: 'Wanita bergaya ikonik avant-garde ala istri John Lennon: rambut hitam panjang keriting (curly), tanpa kacamata, ekspresi artistik dan bold. Memakai dress pendek hitam dan sepatu boot pink.',
       blurb: 'Social Media Specialist: menyusun dan mempublikasikan postingan Threads kooala.inc (hanya saat Bos menekan Auto-Post).'
     }
   ];
