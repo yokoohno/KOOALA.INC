@@ -254,3 +254,14 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 ## v68
 - Bangku pantry jadi **2** (kapasitas makan siang 2 orang); jalur navigasi disesuaikan.
 - **Microwave dibatasi 1 menit** (`DWELL_MICRO` = 60 dtk di `js/scene.js`); meja makan, sofa, dan kopi tetap maks 5 menit.
+
+## v69 — layout sesuai sketsa
+Semua di `js/scene.js` (konstanta di bagian atas file):
+- `GLASS_X1` 11.4 → **9.0**: sekat meeting|kopi digeser 2.4 ke kiri (area meeting lebih luas; meja bundar & kursi tidak bergeser).
+- `PANTRY.x` 8.2 → **5.8**: meja kopi + mesin kopi hitam digeser 2.4 mengikuti sekat; `WATER.x` (= `PANTRY.x − 3.7`) otomatis ikut, jadi posisi relatif mesin kopi/dispenser/aksesori tetap. Tepi kanan meja kopi (5.8 + 2.8 = 8.6) tetap di kiri sekat (9.0).
+- `LOGO_X` (baru) = tengah antara `GLASS_X2` (sekat sofa, −8.4) dan tepi kiri dispenser (`WATER.x − 0.8`) → ≈ −3.55. Tinggi papan tidak berubah.
+- Daftar `KEEP` (anti-tembus) untuk meja kopi & dispenser ikut digeser.
+- **Jam dinding bulat** analog (`buildClock`) di dinding kanan, sejajar baris meja agent (z 4.8, tinggi 7.0). Jarum jam/menit mengikuti waktu aplikasi (diperbarui lewat `S.setTime`).
+
+## v70
+- Meja bundar + 4 kursi ruang meeting dipusatkan antara dinding kanan dan sekat kopi: `MEET.x` 15.8 → **14.5** (= (`GLASS_X1` 9.0 + `ROOM.x1` 20) / 2). Papan Kanban (`buildKanban`) dan semua jalur/slot meeting & papan tugas kini dihitung relatif terhadap `MEET.x` (tidak lagi angka tetap), jadi tinggal ubah `MEET.x` bila sekat digeser lagi.
