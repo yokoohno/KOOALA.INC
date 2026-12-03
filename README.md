@@ -227,3 +227,30 @@ Kedua PC Paul diganti gaya **iMac**: bodi aluminium tipis perak, bezel putih tip
 
 ## v63
 - Mesin kopi: semua bagian putih/terang → abu stainless steel; cangkir kopi di bawah group head dihapus.
+
+## v64
+- Warna ciri ditukar: Ringo → merah (#e63946), YokoOno → pink (#ff9ec4); boot Yoko ikut pink.
+
+## v65 — Pantry Room
+- Ruang baru di kanan Gaming Room (x −8.4…−0.8, z 13…24.5), terhubung lewat bukaan pintu di dinding rendah depan kantor (x −6.8…−2.4). Dinding depan utama kini mulai x −0.8.
+- Kitchen set di dinding selatan: kabinet bawah charcoal + pintu/laci, countertop & backsplash marmer terang, kabinet atas abu muda + 1 kabinet kaca berlampu, tiang tinggi charcoal, **LED strip hangat** di bawah kabinet atas (ikut mati saat kantor tutup).
+- **Microwave** di atas countertop (menggantikan kompor), **dishwasher** stainless dengan panel/label, **sink + keran gooseneck hitam**.
+- Meja makan panjang kayu terang di sisi timur + **3 bangku bulat**, karpet abu muda, lantai marmer abu-abu, lampu hangat.
+- Bagian yang menempel dinding selatan (kabinet atas, tiang, backsplash, LED) otomatis menghilang saat dinding itu menghadap kamera (aturan dinding yang sama dengan ruangan lain) supaya tidak menutupi isi ruangan; terlihat saat kamera diputar ke sisi lain.
+- Kode: `js/scene.js` (`PM`, `buildPantryRoom`, `marbleTex`, `ledMats`); `sw.js` v65.
+
+## v66 — Makan siang di Pantry Room
+- **Mesin kopi: kapasitas 1** (tidak lagi berbarengan). Jalan-jalan ke dispenser tetap terpisah.
+- **Spot istirahat baru di Pantry Room:** `lunch` = 3 bangku bulat menghadap meja makan (duduk makan, piring muncul di meja saat dipakai), `micro` = berdiri di depan microwave (jendela microwave berkedip hangat saat dipakai). Bobot pemilihan `lunch` paling tinggi, jadi makan siang di pantry jadi pilihan utama saat jam istirahat.
+- **Navigasi:** node `P_door → P_in → P_a/P_b/P_c → P_k` (lorong barat sisi bangku, tersambung ke `F_W`), `clampWorld` mengizinkan masuk Pantry lewat bukaan pintu (x −6.8…−2.4), area furnitur pantry masuk daftar `KEEP`. Ukuran ruangan (7.6 × 11.5) sudah cukup untuk 4 agen sekaligus (3 bangku + microwave), tidak perlu diperbesar.
+- Meja makan dipendekkan (z 15…21) supaya ada jalur ke microwave. Daftar `KEEP` (anti-tembus furnitur) diperbarui untuk posisi meja terbaru.
+- Sepatu/boot YokoOno → merah.
+
+## v67 — batas waktu istirahat
+- Lama duduk di **meja makan, sofa lounge, mesin kopi** (dan microwave) dibatasi **maks 5 menit (300 dtk)**; setelah itu agent pindah ke spot lain agar bisa gantian. Bila semua spot lain penuh, agent kembali ke kursi lalu mencoba lagi sebentar kemudian.
+- **Gaming Room & biliar tidak berubah** (tetap mengikuti `DWELL` 200–420 dtk).
+- Atur di `js/scene.js`: `DWELL_CAP` (300) dan daftar `CAPPED`.
+
+## v68
+- Bangku pantry jadi **2** (kapasitas makan siang 2 orang); jalur navigasi disesuaikan.
+- **Microwave dibatasi 1 menit** (`DWELL_MICRO` = 60 dtk di `js/scene.js`); meja makan, sofa, dan kopi tetap maks 5 menit.
