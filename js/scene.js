@@ -256,7 +256,7 @@
     const back = wallGroup('back', 0, ROOM.z0, 0, RW, '#8a7d72');
     const left = wallGroup('left', ROOM.x0, CZ, Math.PI / 2, RD, '#7c746e');
     const right = wallGroup('right', ROOM.x1, CZ, -Math.PI / 2, RD, '#85786d');
-    wallGroup('front', (GLASS_X2 + ROOM.x1) / 2, ROOM.z1, Math.PI, ROOM.x1 - GLASS_X2, '#8a7d72');   // dinding depan mulai x −8.4; sisi kiri = Gaming Room (dinding rendah + pintu)
+    wallGroup('front', (PM.x1 + ROOM.x1) / 2, ROOM.z1, Math.PI, ROOM.x1 - PM.x1, '#8a7d72');   // dinding depan mulai x −0.8; sisi kiri = Gaming Room (x < −8.4) dan Pantry Room (−8.4…−0.8): dinding rendah + pintu
 
     // jendela (hanya di tempat yang bebas dari rak/mesin kopi di depannya)
     const WMID = (GLASS_X1 + GLASS_X2) / 2;                                // dua jendela dipusatkan di antara kedua sekat kaca (jarak bersih kiri = kanan ≈ 4.3)
@@ -273,6 +273,134 @@
     lowWall(ROOM.x0, -12, -0.5, 3.2);                                      // batas depan lounge (tinggi sama dengan sekat Gaming Room)
     box(null, 0.4, 3.6, 0.5, -12, 1.8, -0.5, '#e9dcc6');                    // tiang ujung yang menonjol, sama seperti tiang bingkai pintu sekat Gaming Room
     buildGamingRoom();
+    buildPantryRoom();
+  }
+
+  /* ====== PANTRY ROOM (ekstensi di luar dinding depan, di kanan Gaming Room; kedalaman sama 11.5) ======
+     Kitchen set modern charcoal + abu muda, countertop marmer, LED strip hangat di bawah kabinet atas, microwave (menggantikan kompor),
+     dishwasher + keran gooseneck, meja makan panjang + 3 bangku bulat. Bagian yang menempel dinding (kabinet atas, tiang, backsplash, LED)
+     menjadi anak group dinding → ikut tersembunyi saat dinding itu menghadap kamera (supaya tidak menutupi isi ruangan). */
+  const PM = { x0: GLASS_X2, x1: -0.8, z0: ROOM.z1, z1: ROOM.z1 + 11.5 };
+  const PM_DOOR = { x0: -6.8, x1: -2.4 };
+  const PM_TABLE = { x: -1.95, z0: 15.0, z1: 21.0, h: 2.1 };                   // meja makan panjang (sisi timur)
+  const PM_STOOL = { x: -3.95, z: [16.5, 19.5] };                               // 2 bangku bulat di sisi barat meja
+  const PM_MICRO = { x: -1.65, z: 22.0 };                                       // titik berdiri di depan microwave
+  const PM_LANE = -5.7;                                                         // lorong jalan di sisi barat bangku (x)
+  const ledMats = [];
+  const pm = { plates: [], mwMat: null };                                         // referensi objek dinamis pantry
+  function marbleTex(base, vein, seed, tiles, shade) {
+    return canvasTex(512, 512, (x, w, h) => {
+      let sd = seed; const rnd = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+      x.fillStyle = base; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(' + shade + ',' + (0.025 + rnd() * 0.04) + ')'; x.beginPath(); x.ellipse(rnd() * w, rnd() * h, 30 + rnd() * 90, 10 + rnd() * 40, rnd() * 3, 0, 7); x.fill(); }
+      for (let v = 0; v < 7; v++) {                                                         // urat marmer: polyline bergerak diagonal + cabang
+        let px = rnd() * w, py = rnd() * h, a = -0.9 + rnd() * 0.5;
+        x.strokeStyle = vein; x.lineWidth = 0.8 + rnd() * 1.6; x.globalAlpha = 0.35 + rnd() * 0.4; x.beginPath(); x.moveTo(px, py);
+        for (let k = 0; k < 16; k++) { a += (rnd() - 0.5) * 0.9; px += Math.cos(a) * (22 + rnd() * 22); py += Math.sin(a) * (22 + rnd() * 22); x.lineTo(px, py); }
+        x.stroke(); x.globalAlpha = 1;
+      }
+      if (tiles) { x.strokeStyle = 'rgba(40,42,50,.28)'; x.lineWidth = 2; for (let i = 0; i <= tiles; i++) { const q = i * w / tiles; x.beginPath(); x.moveTo(q, 0); x.lineTo(q, h); x.stroke(); x.beginPath(); x.moveTo(0, q); x.lineTo(w, q); x.stroke(); } }
+    }).tex;
+  }
+  function buildPantryRoom() {
+    const W = PM.x1 - PM.x0, D = PM.z1 - PM.z0, cx = (PM.x0 + PM.x1) / 2, cz = (PM.z0 + PM.z1) / 2;
+    const CH = '#4a4c52', CH2 = '#3c3e44', LG = '#c4c7ce', STL = '#9aa1ac', BLK = '#15161a';
+    // lantai marmer abu-abu (tile 3×3 per texture)
+    const ft = marbleTex('#b6b9bf', 'rgba(96,100,110,1)', 21, 3, '90,94,104'); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(W / 6, D / 6);
+    const floor = new T.Mesh(new T.PlaneGeometry(W, D), new T.MeshLambertMaterial({ map: ft }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0.01, cz); floor.receiveShadow = true; scene.add(floor);
+    // dinding: belakang (selatan), kanan (timur), kiri (sisi pantry dari dinding Gaming Room)
+    const WALL = '#ece8e0';
+    const bk = wallGroup('pm_back', cx, PM.z1, Math.PI, W, WALL);
+    wallGroup('pm_right', PM.x1, cz, -Math.PI / 2, D, '#e4dfd6');
+    wallGroup('pm_left', PM.x0 + 0.02, cz, Math.PI / 2, D, '#e4dfd6');
+    // dinding rendah dengan bukaan pintu ke kantor utama
+    lowWall(PM.x0, PM_DOOR.x0, ROOM.z1, 3.2); lowWall(PM_DOOR.x1, PM.x1, ROOM.z1, 3.2);
+    box(null, PM_DOOR.x1 - PM_DOOR.x0, 0.04, 1.0, (PM_DOOR.x0 + PM_DOOR.x1) / 2, 0.04, ROOM.z1, '#7a6a55', { cast: false });
+    [PM_DOOR.x0, PM_DOOR.x1].forEach((px) => { box(null, 0.4, 3.6, 0.5, px, 1.8, ROOM.z1, '#e9dcc6'); });
+
+    /* ---- kitchen set (dinding selatan, z = PM.z1) ---- */
+    const KX0 = -6.5, KX1 = -0.9, KW = KX1 - KX0, KC = (KX0 + KX1) / 2, ZF = PM.z1 - 1.5, ZC = PM.z1 - 0.75, BH = 2.5, TOP = BH + 0.16;
+    box(null, KW, 0.2, 1.35, KC, 0.1, ZC - 0.05, BLK, { cast: false });                              // plint hitam
+    box(null, KW, BH - 0.2, 1.45, KC, 0.2 + (BH - 0.2) / 2, ZC, CH);                                  // badan kabinet bawah (charcoal)
+    const mt = marbleTex('#f1efe9', 'rgba(120,118,112,1)', 5, 0, '150,148,140'); mt.wrapS = mt.wrapT = T.RepeatWrapping; mt.repeat.set(2.2, 0.6);
+    const top = new T.Mesh(new T.BoxGeometry(KW + 0.1, 0.16, 1.65), new T.MeshLambertMaterial({ map: mt })); top.position.set(KC, BH + 0.08, ZC - 0.05); top.castShadow = true; top.receiveShadow = true; scene.add(top);
+    // pintu & laci (sisi depan z = ZF): [x0, x1, jenis]
+    [[-5.15, -3.95, 'door'], [-3.95, -2.75, 'door'], [-2.75, -1.75, 'drawer'], [-1.75, -0.9, 'door']].forEach((sct) => {
+      const w = sct[1] - sct[0], c = (sct[0] + sct[1]) / 2;
+      if (sct[2] === 'door') { box(null, w - 0.06, BH - 0.45, 0.06, c, 0.2 + (BH - 0.45) / 2 + 0.04, ZF - 0.02, CH2, { cast: false }); box(null, 0.05, 0.7, 0.07, c + (w / 2 - 0.16), 1.45, ZF - 0.07, '#a4aab4', { cast: false }); }
+      else [0, 1, 2].forEach((k) => { box(null, w - 0.08, 0.62, 0.06, c, 0.5 + k * 0.72, ZF - 0.03, '#b9bcc4', { cast: false }); box(null, w * 0.5, 0.05, 0.07, c, 0.72 + k * 0.72, ZF - 0.08, '#6d7078', { cast: false }); });
+    });
+    // dishwasher stainless (x −6.5…−5.15), panel kontrol + label
+    box(null, 1.3, BH - 0.2, 0.1, -5.825, 0.2 + (BH - 0.2) / 2, ZF - 0.03, STL);
+    box(null, 1.2, 0.22, 0.05, -5.825, BH - 0.28, ZF - 0.1, '#17181d', { cast: false });
+    const dwl = canvasTex(256, 40, (x, w, h) => { x.fillStyle = '#17181d'; x.fillRect(0, 0, w, h); x.fillStyle = '#9fe8b4'; x.font = '700 22px system-ui, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('DISHWASHER', 12, 21); x.fillStyle = '#ffd166'; x.fillRect(w - 44, 16, 8, 8); x.fillStyle = '#7bed9f'; x.fillRect(w - 28, 16, 8, 8); }).tex;
+    const dwp = new T.Mesh(new T.PlaneGeometry(1.1, 0.17), new T.MeshBasicMaterial({ map: dwl })); dwp.position.set(-5.825, BH - 0.28, ZF - 0.13); dwp.rotation.y = Math.PI; scene.add(dwp);
+    box(null, 1.0, 0.07, 0.12, -5.825, BH - 0.62, ZF - 0.12, '#2b2d33', { cast: false });          // handle horizontal
+    box(null, 1.1, 0.03, 0.04, -5.825, 0.95, ZF - 0.09, '#7e848f', { cast: false });               // garis pintu bawah
+    // sink (basin hitam) + keran gooseneck hitam matte
+    const SX = -3.95;
+    box(null, 1.8, 0.05, 1.0, SX, TOP + 0.02, ZC - 0.05, STL, { cast: false }); box(null, 1.6, 0.06, 0.82, SX, TOP + 0.05, ZC - 0.05, '#0f1013', { cast: false });
+    const fz = PM.z1 - 0.3, F0 = TOP;
+    box(null, 0.34, 0.12, 0.34, SX, F0 + 0.06, fz, STL);                                            // dudukan
+    box(null, 0.22, 0.3, 0.22, SX, F0 + 0.27, fz, BLK);
+    box(null, 0.14, 1.6, 0.14, SX, F0 + 1.1, fz, BLK);                                              // tiang
+    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.95, fz - 0.05, BLK);                                     // tikungan atas
+    box(null, 0.14, 0.14, 0.82, SX, F0 + 2.02, fz - 0.44, BLK);                                     // lengan gooseneck (melengkung ke depan)
+    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.95, fz - 0.88, BLK);
+    box(null, 0.16, 0.5, 0.16, SX, F0 + 1.66, fz - 0.9, BLK); box(null, 0.2, 0.1, 0.2, SX, F0 + 1.37, fz - 0.9, '#7e848f', { cast: false });   // spout + aerator
+    box(null, 0.5, 0.09, 0.09, SX + 0.32, F0 + 0.42, fz, BLK); box(null, 0.1, 0.1, 0.1, SX + 0.62, F0 + 0.42, fz, '#7e848f', { cast: false });   // tuas keran
+    // microwave (menggantikan kompor): bodi, pintu kaca, panel kontrol, handle
+    const MX = -1.65, MY = TOP, MZ = ZC + 0.08;
+    box(null, 1.45, 0.95, 1.05, MX, MY + 0.475, MZ, '#1e2025'); box(null, 1.49, 0.04, 1.09, MX, MY + 0.96, MZ, STL, { cast: false });
+    pm.mwMat = basic(0x0c0d10); box(null, 0.98, 0.7, 0.05, MX - 0.18, MY + 0.48, MZ - 0.54, null, { mat: pm.mwMat, cast: false });        // kaca (menyala hangat saat dipakai)
+    box(null, 1.02, 0.04, 0.06, MX - 0.18, MY + 0.84, MZ - 0.55, STL, { cast: false }); box(null, 1.02, 0.04, 0.06, MX - 0.18, MY + 0.12, MZ - 0.55, STL, { cast: false });
+    box(null, 0.04, 0.7, 0.06, MX - 0.69, MY + 0.48, MZ - 0.55, STL, { cast: false }); box(null, 0.04, 0.7, 0.06, MX + 0.33, MY + 0.48, MZ - 0.55, STL, { cast: false });
+    box(null, 0.05, 0.5, 0.08, MX + 0.4, MY + 0.48, MZ - 0.6, STL, { cast: false });                // handle vertikal
+    box(null, 0.24, 0.12, 0.05, MX + 0.6, MY + 0.76, MZ - 0.54, null, { mat: basic(0x7bed9f), cast: false });   // display hijau
+    [0.54, 0.34, 0.14].forEach((yy) => box(null, 0.2, 0.12, 0.05, MX + 0.6, MY + yy, MZ - 0.54, '#3a3d45', { cast: false }));   // tombol
+
+    /* ---- bagian menempel dinding selatan (anak group dinding): backsplash marmer, kabinet atas, tiang tinggi, LED ---- */
+    const lx = (wx) => cx - wx;                                                                     // x dunia → x lokal group dinding (rotasi 180°)
+    const bm = marbleTex('#f4f2ec', 'rgba(130,128,120,1)', 9, 0, '150,148,140'); bm.wrapS = bm.wrapT = T.RepeatWrapping; bm.repeat.set(1.6, 0.5);
+    const splash = new T.Mesh(new T.PlaneGeometry(KW, 2.7), new T.MeshLambertMaterial({ map: bm })); splash.position.set(lx(KC), TOP + 1.35, 0.03); bk.add(splash);
+    const UB = TOP + 2.7, UH = 2.6, UD = 0.95;                                                      // kabinet atas: dasar y 5.36, tinggi 2.6
+    [[-6.5, -5.15], [-5.15, -4.35], [-4.35, -3.5], [-3.5, -2.65]].forEach((sct) => { const w = sct[1] - sct[0]; box(bk, w - 0.05, UH, UD, lx((sct[0] + sct[1]) / 2), UB + UH / 2, UD / 2, LG); });
+    box(bk, 1.75, UH, UD, lx(-1.775), UB + UH / 2, UD / 2, CH);                                      // kabinet kaca (frame charcoal) di kanan
+    [-2.25, -1.3].forEach((wx) => { box(bk, 0.78, UH - 0.7, 0.04, lx(wx), UB + UH / 2, UD + 0.02, null, { mat: basic(0xffd89a), cast: false }); });   // kaca berisi cahaya hangat
+    box(bk, KW + 0.1, 0.3, UD + 0.08, lx(KC), UB + UH + 0.15, (UD + 0.08) / 2, CH2);                  // soffit charcoal di atas kabinet
+    [-5.15, -4.35, -3.5, -2.65].forEach((wx) => box(bk, 0.035, UH, 0.05, lx(wx), UB + UH / 2, UD + 0.03, '#8a8d95', { cast: false }));   // garis pintu
+    const tall = box(bk, 1.45, 7.6, 1.55, lx(-7.3), 3.8, 0.78, CH);                                  // tiang/lemari tinggi di ujung kiri
+    box(bk, 1.6, 0.3, 1.7, lx(-7.3), 7.75, 0.85, CH2); box(bk, 1.1, 1.1, 0.06, lx(-7.3), 4.3, 1.55, '#1a1b1f', { cast: false });   // tutup atas + relung terbuka
+    box(bk, 1.2, 0.08, 0.08, lx(-7.3), 3.74, 1.5, '#5a5d65', { cast: false });
+    // LED strip hangat di bawah kabinet atas
+    const ledM = basic(0xffc766); ledMats.push(ledM);
+    box(bk, KW - 0.15, 0.07, 0.1, lx(KC), UB - 0.02, UD - 0.18, null, { mat: ledM, cast: false });
+    const gc = canvasTex(8, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,196,102,.62)'); g.addColorStop(1, 'rgba(255,196,102,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }).tex;
+    const glow = new T.Mesh(new T.PlaneGeometry(KW - 0.1, 1.5), new T.MeshBasicMaterial({ map: gc, transparent: true, depthWrite: false, opacity: 0.9 })); glow.position.set(lx(KC), UB - 0.78, 0.06); glow.renderOrder = 2; bk.add(glow);
+    walls.pm_back.userData.led = ledM;
+
+    /* ---- area makan: meja panjang (sisi timur) + 3 bangku bulat ---- */
+    const TX = PM_TABLE.x, TZ0 = PM_TABLE.z0, TZ1 = PM_TABLE.z1, TLEN = TZ1 - TZ0, TH = PM_TABLE.h;
+    box(null, 1.9, 0.16, TLEN, TX, TH - 0.08, (TZ0 + TZ1) / 2, '#dcbc8c');                          // permukaan kayu terang
+    box(null, 1.94, 0.06, TLEN + 0.04, TX, TH - 0.19, (TZ0 + TZ1) / 2, CH2, { cast: false });       // list charcoal di bawah permukaan
+    [TZ0 + 0.7, TZ1 - 0.7].forEach((zz) => { box(null, 1.5, TH - 0.2, 0.22, TX, (TH - 0.2) / 2, zz, CH); box(null, 1.7, 0.1, 0.5, TX, 0.05, zz, CH2, { cast: false }); });   // kaki slab
+    box(null, 0.12, 0.12, TLEN - 1.6, TX, 0.55, (TZ0 + TZ1) / 2, CH2, { cast: false });              // palang penguat
+    pm.plates = [];
+    PM_STOOL.z.forEach((zz) => {                                                                    // bangku bulat + piring makan (muncul saat ada yang makan)
+      const g = new T.Group(); g.position.set(PM_STOOL.x, 0, zz); scene.add(g);
+      const cyl = (r0, r1, h, y, col) => { const m = new T.Mesh(new T.CylinderGeometry(r0, r1, h, 20), M(col)); m.position.y = y; m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+      cyl(0.62, 0.62, 0.1, 0.05, CH2); cyl(0.14, 0.14, 0.9, 0.5, CH); cyl(0.72, 0.72, 0.28, 0.92, LG); cyl(0.62, 0.62, 0.06, 1.08, '#dcdee3');
+      const pl = new T.Group(); pl.position.set(TX - 0.5, TH + 0.02, zz); pl.visible = false; scene.add(pl);
+      const pc = (r0, h, y, col) => { const m = new T.Mesh(new T.CylinderGeometry(r0, r0, h, 18), M(col)); m.position.y = y; pl.add(m); };
+      pc(0.4, 0.05, 0, '#f4f4f8'); pc(0.28, 0.03, 0.04, '#e9e9ee'); box(pl, 0.3, 0.14, 0.3, -0.02, 0.1, 0.02, '#e0a33a', { cast: false }); box(pl, 0.16, 0.1, 0.16, 0.14, 0.09, -0.1, '#6fbf5a', { cast: false });
+      pm.plates.push(pl);
+    });
+    // karpet abu muda di bawah area makan
+    box(null, 4.2, 0.03, TLEN + 0.8, -3.0, 0.04, (TZ0 + TZ1) / 2, '#d4d6db', { cast: false });
+    // lampu hangat ruang pantry + lampu di bawah kabinet
+    addLamp(-4.6, 8.0, 18.5, 0xffe2b0, 26, 0.9);
+    addLamp(-3.7, 5.2, PM.z1 - 1.5, 0xffc46b, 12, 0.9);
   }
 
   /* ====== GAMING ROOM (ekstensi di luar dinding depan, sejajar meja biliar; ukuran = lounge 11.6 × 11.5) ====== */
@@ -434,6 +562,14 @@
     [GM.x0 + 0.9, GM.x1 - 0.9].forEach((lx) => {
       box(null, 0.14, 4.6, 0.14, lx, 2.3, GM.z1 - 0.9, '#2b2738'); box(null, 0.24, 3.8, 0.24, lx, 2.5, GM.z1 - 0.9, '#8a5cff', { cast: false, mat: basic('#8a5cff') });
     });
+  }
+  /* piring muncul di depan bangku yang sedang dipakai makan; jendela microwave menyala hangat saat ada yang memakainya */
+  function updatePantry(t) {
+    if (!pm.plates.length) return;
+    const eat = [false, false]; let mw = false;
+    KO.TEAM.forEach((e) => { const c = chars[e.id]; if (c.loc.kind !== 'slot' || c.path.length || c.dest) return; if (c.loc.type === 'lunch') eat[c.loc.idx] = true; else if (c.loc.type === 'micro') mw = true; });
+    pm.plates.forEach((pl, i) => { pl.visible = eat[i]; });
+    if (pm.mwMat) pm.mwMat.color.set(mw ? (Math.sin(t * 9) > 0 ? 0xffd27a : 0xffb347) : 0x0c0d10);
   }
   /* TV menyala bila ada ≥1 agent duduk bermain; controller meja kembali saat kursinya kosong */
   function updateGaming(t, dt) {
@@ -1162,7 +1298,7 @@
     x.restore();
   }
   const ROLE_ICON = { lennon: 'bulb', ringo: 'keys', paul: 'clap', george: 'lens', bhola: 'book', adit: 'bell', yokoono: 'clap' };
-  function slotIcon(type) { return type === 'gaming' ? 'pad' : type === 'coffee' || type === 'water' ? 'cup' : type === 'billiard' ? 'ball' : type === 'meeting' || type === 'board' ? 'chat' : 'zzz'; }
+  function slotIcon(type) { return type === 'gaming' ? 'pad' : type === 'coffee' || type === 'water' || type === 'lunch' || type === 'micro' ? 'cup' : type === 'billiard' ? 'ball' : type === 'meeting' || type === 'board' ? 'chat' : 'zzz'; }
   function iconOf(c) {
     const working = c.mode === 'work' || c.busy;
     if (c.dest) {
@@ -1210,6 +1346,7 @@
     sofa:     { legL: -Math.PI / 2, legR: -Math.PI / 2, armLx: -1.15, armRx: -0.5, lean: 0 },
     coffee:   { legL: 0, legR: 0, armLx: 0, armRx: -1.0, lean: 0 },
     gaming:   { legL: -Math.PI / 2, legR: -Math.PI / 2, armLx: -1.2, armRx: -1.2, lean: 0.1 },   // duduk, kedua tangan memegang controller
+    lunch:    { legL: -Math.PI / 2, legR: -Math.PI / 2, armLx: -1.1, armRx: -1.1, lean: 0.08 },   // duduk di bangku, tangan di meja
     billiard: { legL: 0, legR: 0, armLx: -1.83, armRx: -1.83, lean: 0.55 }   // tangan setinggi bibir meja (tongkat di atas kain, bukan di bawah meja)
   };
   function setPose(c, name) { Object.assign(c.tgt, POSE[name]); }
@@ -1219,10 +1356,15 @@
 
   const DWELL = { min: 200, max: 420 };           // detik: lama satu aktivitas istirahat sebelum pindah
   S.setDwell = function (min, max) { DWELL.min = min; DWELL.max = max; };
+  const DWELL_CAP = 300, CAPPED = { coffee: 1, lunch: 1, micro: 1, sofa: 1 };   // meja makan/microwave, sofa lounge, mesin kopi: maks 5 menit agar bisa gantian (gaming & biliar tetap mengikuti DWELL)
+  const DWELL_MICRO = 60;                                                            // microwave: 1 menit
+  const dwellFor = (ty) => (ty === 'micro' ? Math.min(DWELL_MICRO, DWELL.max) : CAPPED[ty] ? rand(Math.min(DWELL.min, DWELL_CAP), Math.min(DWELL.max, DWELL_CAP)) : rand(DWELL.min, DWELL.max));
 
   /* titik tujuan istirahat: node jalur + titik akhir. kapasitas: kopi 2, sofa 2, biliar 1 */
   const SLOT = {
-    coffee: [{ node: 'C_hub', pts: [[PANTRY.x - 0.8, PANTRY.z + 1.9]], pose: 'coffee', rot: Math.PI }, { node: 'C_hub', pts: [[PANTRY.x + 0.8, PANTRY.z + 1.9]], pose: 'coffee', rot: Math.PI }],
+    coffee: [{ node: 'C_hub', pts: [[PANTRY.x, PANTRY.z + 1.9]], pose: 'coffee', rot: Math.PI }],                       // mesin kopi: hanya 1 orang pada satu waktu (tidak berbarengan)
+    lunch: PM_STOOL.z.map((zz, i) => ({ node: 'P_' + 'abc'[i], pts: [[PM_STOOL.x, zz]], pose: 'lunch', rot: Math.PI / 2 })),   // makan siang di Pantry Room: 2 bangku bulat menghadap meja (timur)
+    micro: [{ node: 'P_k', pts: [[PM_MICRO.x, PM_MICRO.z]], pose: 'stand', rot: 0 }],                                    // menghangatkan makanan di microwave (menghadap kitchen set)
     gaming: [0, 1].map((i) => ({ node: 'G_pre', pts: [[GM_SEAT_X[i], GM_FRONT_Z], [GM_SEAT_X[i], GM_SEAT_Z]], pose: 'gaming', rot: 0 })),   // sofa 2-seater, menghadap TV (+z)
     sofa: [{ node: 'S_pre', pts: [[SOFA.x + 2.2, SOFA.z + 1.35], [SOFA.x + 0.45, SOFA.z + 1.35]], pose: 'sofa', rot: Math.PI / 2 }, { node: 'S_pre', pts: [[SOFA.x + 2.2, SOFA.z - 1.35], [SOFA.x + 0.45, SOFA.z - 1.35]], pose: 'sofa', rot: Math.PI / 2 }],
     billiard: [{ node: 'B_E', pts: () => ring.path(KO.nav.pos('B_E'), { x: TBL.x - 4.9, z: TBL.z }), pose: 'stand', rot: Math.PI / 2 },    // pemain 1: tanda X di ujung barat meja (atas), menghadap cue ball & susunan bola target — break shot dari sini
@@ -1246,7 +1388,7 @@
       { node: 'M_hub', pts: [[mx + 1.2, mz + 4.7]], pose: 'stand', rot: Math.PI }                                      // berdiri (agen ke-8), belakang kanan
     ];
   })();
-  const occ = { coffee: [null, null], sofa: [null, null], gaming: [null, null], billiard: [null, null], water: [null], board: [null, null], meeting: [null, null, null, null, null, null, null, null] };
+  const occ = { coffee: [null], lunch: [null, null], micro: [null], sofa: [null, null], gaming: [null, null], billiard: [null, null], water: [null], board: [null, null], meeting: [null, null, null, null, null, null, null, null] };
 
   function buildNav() {
     const N = KO.nav;
@@ -1264,6 +1406,8 @@
     N.link('A_W', 'S_hub'); N.link('S_hub', 'S_pre');                                  // lounge (lewat celah sekat kaca)
     N.link('F_W', 'B_E');                                                              // biliar
     N.link('F_W', 'G_door'); N.chain(['G_door', 'G_in', 'G_side', 'G_pre']);           // Gaming Room
+    N.addNode('P_door', -4.6, 11.7); N.addNode('P_in', PM_LANE, 14.4); N.addNode('P_a', PM_LANE, PM_STOOL.z[0]); N.addNode('P_b', PM_LANE, PM_STOOL.z[1]); N.addNode('P_k', PM_LANE, PM_MICRO.z);
+    N.link('F_W', 'P_door'); N.chain(['P_door', 'P_in', 'P_a', 'P_b', 'P_k']);   // Pantry Room: pintu → lorong barat sisi bangku → microwave
   }
 
   function destDesk(c) { return { kind: 'desk', node: 'E_' + c.id, fwd: [{ x: c.side.x, z: c.side.z }, { x: c.seat.x, z: c.seat.z }], pose: 'desk', rot: c.seat.rot }; }
@@ -1311,12 +1455,15 @@
 
   /* pilih aktivitas istirahat secara acak, lalu bertahan DWELL detik sebelum pindah */
   function startActivity(c, t, exclude) {
-    const free = ['coffee', 'sofa', 'gaming', 'billiard'].filter((ty) => ty !== exclude && occ[ty].some((o) => o === null));
-    if (!free.length) { if (exclude) c.until = t + rand(30, 60); else c.pickAt = t + rand(10, 20); return; }
-    const w = free.map((ty) => (ty === 'billiard' ? (occ.billiard.some((o) => o) ? 2.5 : 1.2) : ty === 'gaming' ? (occ.gaming.some((o) => o) ? 2.2 : 1.1) : 1)), sum = w.reduce((a, b) => a + b, 0);
+    const free = ['coffee', 'lunch', 'micro', 'sofa', 'gaming', 'billiard'].filter((ty) => ty !== exclude && occ[ty].some((o) => o === null));
+    if (!free.length) {
+      if (exclude && CAPPED[exclude]) { release(c); goTo(c, destDesk(c)); c.pickAt = 0; return; }      // batas 5 menit habis & semua spot lain penuh → kembali ke kursi, mencoba lagi sebentar lagi
+      if (exclude) c.until = t + rand(30, 60); else c.pickAt = t + rand(10, 20); return;
+    }
+    const w = free.map((ty) => (ty === 'billiard' ? (occ.billiard.some((o) => o) ? 2.5 : 1.2) : ty === 'gaming' ? (occ.gaming.some((o) => o) ? 2.2 : 1.1) : ty === 'lunch' ? 3.2 : ty === 'micro' ? 1.0 : 1)), sum = w.reduce((a, b) => a + b, 0);
     let r = Math.random() * sum, k = 0; while (k < free.length - 1 && r > w[k]) { r -= w[k]; k++; }
     const ty = free[k], idx = occ[ty].findIndex((o) => o === null);
-    release(c); occ[ty][idx] = c.id; c.res = { type: ty, idx }; c.until = t + rand(DWELL.min, DWELL.max);
+    release(c); occ[ty][idx] = c.id; c.res = { type: ty, idx }; c.until = t + dwellFor(ty);
     goTo(c, destSlot(ty, idx));
   }
 
@@ -1619,7 +1766,7 @@
 
   /* ====== antar-karakter tidak saling tembus: yang berjalan menyingkir dari yang lain (jalur kanan saat berpapasan) ====== */
   const AVOID_R = 1.4;                              // jarak minimum antar-pusat badan (badan 1.2 lebar + sedikit ruang)
-  const KEEP = [[0.9, 15.5, 2.3, 7.3], [-7.4, -0.2, -5.3, -2.7], [5.3, 11.1, -12, -10], [3.7, 5.3, -12, -10.3], [-14.5, -7.5, 5.4, 9.6]];   // meja kerja (cluster), meja Founder, pantry, dispenser, meja biliar
+  const KEEP = [[2.0, 16.5, 2.3, 7.3], [-0.25, 2.0, 2.4, 7.2], [-8.2, -3.5, -5.3, -2.7], [5.3, 11.1, -12, -10], [3.7, 5.3, -12, -10.3], [-14.5, -7.5, 5.4, 9.6], [-2.95, -0.95, 14.9, 21.1], [-6.7, -0.7, 22.9, 24.6], [-8.4, -6.5, -11.5, -9.7]];   // meja kerja (cluster), meja Founder, pantry, dispenser, meja biliar
   function pushOutOfFurniture(c) {
     for (const r of KEEP) {
       if (c.x > r[0] && c.x < r[1] && c.z > r[2] && c.z < r[3]) {
@@ -1630,6 +1777,8 @@
   }
   /* batas jalan: kantor utama + Gaming Room (hanya lewat bukaan pintu) */
   function clampWorld(x, z) {
+    const inPX = x > PM.x0 + 0.9 && x < PM.x1 - 0.9, doorP = x > PM_DOOR.x0 + 0.3 && x < PM_DOOR.x1 - 0.3;
+    if (inPX && (z > ROOM.z1 + 0.6 || (z > ROOM.z1 - 0.9 && doorP))) return { x: clamp(x, PM.x0 + 0.9, PM.x1 - 0.9), z: clamp(z, ROOM.z0 + 0.9, PM.z1 - 0.9) };   // Pantry Room (hanya lewat bukaan pintu)
     const inGX = x > GM.x0 + 0.9 && x < GM.x1 - 0.9, door = x > GM_DOOR.x0 + 0.3 && x < GM_DOOR.x1 - 0.3;
     if (inGX && (z > ROOM.z1 + 0.6 || (z > ROOM.z1 - 0.9 && door))) return { x: clamp(x, GM.x0 + 0.9, GM.x1 - 0.9), z: clamp(z, ROOM.z0 + 0.9, GM.z1 - 0.9) };
     return { x: clamp(x, ROOM.x0 + 0.9, ROOM.x1 - 0.9), z: clamp(z, ROOM.z0 + 0.9, ROOM.z1 - 0.9) };
@@ -1708,6 +1857,8 @@
       const ty = c.loc.type;
       if (ty === 'board') { headX = 0.05; headY = Math.sin(ph * 0.5) * 0.25; aR = -0.35 + Math.sin(ph * 0.9) * 0.1; }
       else if (ty === 'coffee' || ty === 'water') { const cyc = ph % 5, sip = cyc > 3 && cyc < 4.4; aR = sip ? -2.0 : -1.05; headX = sip ? -0.15 : 0; headY = Math.sin(ph * 0.5) * 0.3; }
+      else if (ty === 'lunch') { const cyc = ph % 4.2, bite = cyc > 2.6 && cyc < 3.4; aR = bite ? -2.0 : -1.2; aL = -1.0 + Math.sin(ph * 0.9) * 0.05; headX = bite ? 0.28 : 0.12; headY = Math.sin(ph * 0.45) * 0.28; bob = Math.max(0, Math.sin(ph * 1.1)) * 0.012; }
+      else if (ty === 'micro') { headX = 0.12; headY = Math.sin(ph * 0.4) * 0.1; aR = -0.95 + Math.sin(ph * 0.8) * 0.12; aL = -0.1; }
       else if (ty === 'sofa') { headX = 0.25; headY = Math.sin(ph * 0.6) * 0.15; bob = Math.max(0, Math.sin(ph * 1.3)) * 0.02; aR = -0.9 + Math.sin(ph * 6) * 0.03; }
       else if (ty === 'gaming') { padHold = true; headX = 0.08 + Math.sin(ph * 0.7) * 0.03; headY = Math.sin(ph * 0.4) * 0.06; lean = c.cur.lean + Math.max(0, Math.sin(ph * 0.8)) * 0.07; bob = Math.max(0, Math.sin(ph * 1.7)) * 0.015; aL += Math.sin(ph * 11) * 0.03; aR += Math.sin(ph * 9 + 1) * 0.03; }
       else if (ty === 'billiard') {
@@ -1733,7 +1884,7 @@
     c.head.rotation.y = headY; c.head.rotation.x = headX;
 
     // ekspresi + label
-    const aiming = inStroke, social = kind === 'slot' && (c.loc.type === 'coffee' || c.loc.type === 'sofa' || c.loc.type === 'water' || c.loc.type === 'gaming');
+    const aiming = inStroke, social = kind === 'slot' && (c.loc.type === 'coffee' || c.loc.type === 'sofa' || c.loc.type === 'water' || c.loc.type === 'gaming' || c.loc.type === 'lunch' || c.loc.type === 'micro');
     setMood(c, c.greet > 0.5 ? 'grin' : (sleeping || c.busy || c.replying || aiming ? 'focus' : (cheering || social ? 'grin' : 'smile')));
     drawTag(c);
     c.tag.material.opacity = c.alert ? 0.675 + 0.325 * Math.cos(t * Math.PI * 2 / 2.0) : 1;   // blink pelan (periode 2 dtk, opacity 1 ↔ 0.35); berhenti bila tak ada peringatan
@@ -1805,6 +1956,7 @@
     const lightsOn = anyOpen;                                                // kantor tutup (00:00–05:00) → semua lampu mati
     lamps.forEach((l) => { l.light.intensity = lightsOn ? night * l.k : 0; });
     shadeMats.forEach((m) => m.color.set(lightsOn ? 0xfff1c9 : 0x5f5b55));
+    ledMats.forEach((m) => m.color.set(lightsOn ? 0xffc766 : 0x5f5b55));
     if (nightFill) nightFill.intensity = night * (lightsOn ? 0.42 : 0.2);                       // cahaya pengisi hangat-dingin: sudut tidak pernah pekat saat malam             // lampu ruangan menyala saat gelap
     if (glow) glow.material.opacity = 0.32 + night * 0.5;                    // backlight logo lebih terasa saat malam
   };
@@ -1906,7 +2058,7 @@
     scheduleRoams(t);
     KO.TEAM.forEach((e) => updateChar(chars[e.id], dt, t));
     sim.step(dt); syncBalls(); updateScoreboard();
-    updateMonitors(t); updateSteam(t, dt); updateGaming(t, dt);
+    updateMonitors(t); updateSteam(t, dt); updateGaming(t, dt); updatePantry(t);
     applyCamera(); updateWalls();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);

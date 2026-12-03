@@ -48,9 +48,9 @@
     },
     {
       id: 'yokoono', name: 'YokoOno', role: 'Social Media Specialist', short: 'Social Media',
-      color: '#ff9ec4', shirt: '#101014', dress: '#101014', skirt: '#101014', pants: '#f3d9bf', skin: '#f3d9bf', hair: '#0b0b0f', shoe: '#ff8fb8', boot: '#ff8fb8',
+      color: '#ff9ec4', shirt: '#101014', dress: '#101014', skirt: '#101014', pants: '#f3d9bf', skin: '#f3d9bf', hair: '#0b0b0f', shoe: '#d7263d', boot: '#d7263d',
       look: 'yoko', kinds: ['social'], monitors: 1,
-      visual: 'Wanita bergaya ikonik avant-garde ala istri John Lennon: rambut hitam panjang keriting (curly), tanpa kacamata, ekspresi artistik dan bold. Memakai dress pendek hitam dan sepatu boot pink.',
+      visual: 'Wanita bergaya ikonik avant-garde ala istri John Lennon: rambut hitam panjang keriting (curly), tanpa kacamata, ekspresi artistik dan bold. Memakai dress pendek hitam dan sepatu boot merah.',
       blurb: 'Social Media Specialist: menyusun dan mempublikasikan postingan Threads kooala.inc (hanya saat Bos menekan Auto-Post).'
     }
   ];
