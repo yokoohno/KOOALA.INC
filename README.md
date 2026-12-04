@@ -265,3 +265,15 @@ Semua di `js/scene.js` (konstanta di bagian atas file):
 
 ## v70
 - Meja bundar + 4 kursi ruang meeting dipusatkan antara dinding kanan dan sekat kopi: `MEET.x` 15.8 → **14.5** (= (`GLASS_X1` 9.0 + `ROOM.x1` 20) / 2). Papan Kanban (`buildKanban`) dan semua jalur/slot meeting & papan tugas kini dihitung relatif terhadap `MEET.x` (tidak lagi angka tetap), jadi tinggal ubah `MEET.x` bila sekat digeser lagi.
+
+## v71
+- Perbaikan: dinding tinggi yang menempel Pantry di sisi Gaming Room tidak lagi menutupi Gaming Room saat kamera di-zoom/diputar. Penyebabnya dinding tambahan `pm_left` (dinding tinggi di sisi pantry); diganti **dinding rendah permanen** (tinggi 3.2, gaya sama dengan dinding rendah lain). Dinding tinggi asli Gaming Room (`gm_right`) tetap menghilang otomatis saat kamera di sisi pantry.
+
+## v72
+- Dinding pembatas Gaming Room | Pantry kini **hanya 1 dinding tinggi** (`gm_right`, sisi Gaming Room). Dinding rendah dari v71 dihapus. Dinding ini hilang otomatis saat kamera berada di sisi pantry (seperti dinding lain yang menghadap kamera).
+
+## v73
+- Pembatas Gaming Room | Pantry kembali **2 dinding tinggi** (`gm_right` sisi Gaming, `pm_left` sisi Pantry). Keduanya bertanda `userData.shared` dan **hilang otomatis saat kamera di-zoom out (view.dist ≥ `SHARED_NEAR` = 24) atau diputar ke luar ruangan**; tampil hanya bila kamera dekat dan di sisi dalam ruangannya. Ubah `SHARED_NEAR` untuk mengatur jarak.
+
+## v74
+- Keran gooseneck di pantry dipendekkan (tiang 1.6 → 1.0, total tinggi ±2.1 → ±1.5); lengan, spout, dan aerator ikut turun.
