@@ -56,6 +56,7 @@
   const pickables = [];
   const steams = [];
   const mats = {};
+  const SHARED_NEAR = 24;   // jarak kamera (view.dist) di bawah ini -> dinding bersama Gaming|Pantry boleh tampil
   const view = { yaw: 0.62, pitch: 0.6, dist: 52, tx: 0, ty: 2, tz: 0 };
   const goal = Object.assign({}, view);
   let followId = null, selectedId = null, onPick = null, panelShift = { x: 0, y: 0 };
@@ -337,7 +338,8 @@
     const WALL = '#ece8e0';
     const bk = wallGroup('pm_back', cx, PM.z1, Math.PI, W, WALL);
     wallGroup('pm_right', PM.x1, cz, -Math.PI / 2, D, '#e4dfd6');
-    wallGroup('pm_left', PM.x0 + 0.02, cz, Math.PI / 2, D, '#e4dfd6');
+    // dinding pembatas dgn Gaming Room (sisi pantry). 'shared': ikut hilang saat kamera di-zoom out / diputar (lihat loop visibilitas, SHARED_NEAR)
+    wallGroup('pm_left', PM.x0 + 0.02, cz, Math.PI / 2, D, '#e4dfd6').userData.shared = true;
     // dinding rendah dengan bukaan pintu ke kantor utama
     lowWall(PM.x0, PM_DOOR.x0, ROOM.z1, 3.2); lowWall(PM_DOOR.x1, PM.x1, ROOM.z1, 3.2);
     box(null, PM_DOOR.x1 - PM_DOOR.x0, 0.04, 1.0, (PM_DOOR.x0 + PM_DOOR.x1) / 2, 0.04, ROOM.z1, '#7a6a55', { cast: false });
@@ -368,11 +370,11 @@
     const fz = PM.z1 - 0.3, F0 = TOP;
     box(null, 0.34, 0.12, 0.34, SX, F0 + 0.06, fz, STL);                                            // dudukan
     box(null, 0.22, 0.3, 0.22, SX, F0 + 0.27, fz, BLK);
-    box(null, 0.14, 1.6, 0.14, SX, F0 + 1.1, fz, BLK);                                              // tiang
-    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.95, fz - 0.05, BLK);                                     // tikungan atas
-    box(null, 0.14, 0.14, 0.82, SX, F0 + 2.02, fz - 0.44, BLK);                                     // lengan gooseneck (melengkung ke depan)
-    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.95, fz - 0.88, BLK);
-    box(null, 0.16, 0.5, 0.16, SX, F0 + 1.66, fz - 0.9, BLK); box(null, 0.2, 0.1, 0.2, SX, F0 + 1.37, fz - 0.9, '#7e848f', { cast: false });   // spout + aerator
+    box(null, 0.14, 1.0, 0.14, SX, F0 + 0.8, fz, BLK);                                              // tiang
+    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.35, fz - 0.05, BLK);                                     // tikungan atas
+    box(null, 0.14, 0.14, 0.82, SX, F0 + 1.42, fz - 0.44, BLK);                                     // lengan gooseneck (melengkung ke depan)
+    box(null, 0.14, 0.14, 0.14, SX, F0 + 1.35, fz - 0.88, BLK);
+    box(null, 0.16, 0.5, 0.16, SX, F0 + 1.06, fz - 0.9, BLK); box(null, 0.2, 0.1, 0.2, SX, F0 + 0.77, fz - 0.9, '#7e848f', { cast: false });   // spout + aerator
     box(null, 0.5, 0.09, 0.09, SX + 0.32, F0 + 0.42, fz, BLK); box(null, 0.1, 0.1, 0.1, SX + 0.62, F0 + 0.42, fz, '#7e848f', { cast: false });   // tuas keran
     // microwave (menggantikan kompor): bodi, pintu kaca, panel kontrol, handle
     const MX = -1.65, MY = TOP, MZ = ZC + 0.08;
@@ -529,6 +531,7 @@
     const gmLeft = wallGroup('gm_left', GM.x0, cz, Math.PI / 2, D, '#6f6290');
     const back = wallGroup('gm_back', cx, GM.z1, Math.PI, W, '#5f5284');
     const gmRight = wallGroup('gm_right', GM.x1, cz, -Math.PI / 2, D, '#6f6290');
+    gmRight.userData.shared = true;   // dinding bersama dgn Pantry: hilang saat kamera zoom out / rotate (SHARED_NEAR)
     // dinding pembatas rendah dengan bukaan pintu (setengah tinggi: tetap bisa dilihat dari kamera "dollhouse")
     lowWall(GM.x0, GM_DOOR.x0, ROOM.z1, 3.2); lowWall(GM_DOOR.x1, GM.x1, ROOM.z1, 3.2);
     box(null, GM_DOOR.x1 - GM_DOOR.x0, 0.04, 1.0, (GM_DOOR.x0 + GM_DOOR.x1) / 2, 0.04, ROOM.z1, '#7a6a55', { cast: false });   // ambang pintu
@@ -1988,7 +1991,13 @@
   /* dinding yang membelakangi kamera disembunyikan bersama semua yang menempel (jendela, logo, papan, rak) */
   const _v = typeof T !== 'undefined' ? new T.Vector3() : null;
   function updateWalls() {
-    for (const k in walls) { const g = walls[k]; _v.copy(camera.position).sub(g.position); g.visible = g.userData.n.dot(_v) > 0; }
+    for (const k in walls) {
+      const g = walls[k]; _v.copy(camera.position).sub(g.position);
+      let vis = g.userData.n.dot(_v) > 0;
+      // dinding bersama Gaming Room | Pantry: tampil hanya jika kamera dekat (zoom in) DAN di sisi dalam ruangannya; zoom out / rotate -> hilang
+      if (g.userData.shared) vis = vis && view.dist < SHARED_NEAR;
+      g.visible = vis;
+    }
   }
 
   /* ====== kamera ====== */
