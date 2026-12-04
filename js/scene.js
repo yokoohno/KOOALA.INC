@@ -56,7 +56,7 @@
   const pickables = [];
   const steams = [];
   const mats = {};
-  const SHARED_NEAR = 24;   // jarak kamera (view.dist) di bawah ini -> dinding bersama Gaming|Pantry boleh tampil
+  const SHARED_NEAR = 24;   // jarak kamera (view.dist): di bawah ini (zoom in) dinding bersama Gaming|Pantry hilang; di atas ini (zoom out) tampil
   const view = { yaw: 0.62, pitch: 0.6, dist: 52, tx: 0, ty: 2, tz: 0 };
   const goal = Object.assign({}, view);
   let followId = null, selectedId = null, onPick = null, panelShift = { x: 0, y: 0 };
@@ -1994,8 +1994,8 @@
     for (const k in walls) {
       const g = walls[k]; _v.copy(camera.position).sub(g.position);
       let vis = g.userData.n.dot(_v) > 0;
-      // dinding bersama Gaming Room | Pantry: tampil hanya jika kamera dekat (zoom in) DAN di sisi dalam ruangannya; zoom out / rotate -> hilang
-      if (g.userData.shared) vis = vis && view.dist < SHARED_NEAR;
+      // dinding bersama Gaming Room | Pantry: zoom IN (dekat) -> hilang; zoom OUT (jauh) -> tampil, selama kamera di sisi dalam ruangannya
+      if (g.userData.shared) vis = vis && view.dist >= SHARED_NEAR;
       g.visible = vis;
     }
   }
