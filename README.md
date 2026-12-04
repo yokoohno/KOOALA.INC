@@ -277,3 +277,6 @@ Semua di `js/scene.js` (konstanta di bagian atas file):
 
 ## v74
 - Keran gooseneck di pantry dipendekkan (tiang 1.6 → 1.0, total tinggi ±2.1 → ±1.5); lengan, spout, dan aerator ikut turun.
+
+## v75
+- Logika dinding bersama Gaming Room | Pantry dibalik: **zoom in (view.dist < `SHARED_NEAR` = 24) → hilang; zoom out → tampil** (selama kamera di sisi dalam ruangannya).
