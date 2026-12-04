@@ -1541,14 +1541,15 @@
   /* ====== ambient roaming: jalan-jalan santai acak (kopi, dispenser, sofa, papan task, meja rekan) ====== */
   const ROAM = { gapMin: 300, gapMax: 600, maxTotal: 60, maxParallel: 2 };   // detik: jeda antar-aktivitas per orang, durasi total maksimum, orang berjalan bersamaan
   S.setRoam = function (o) { Object.assign(ROAM, o || {}); };
-  const ROAM_STAY = { coffee: [10, 22], water: [6, 12], sofa: [14, 26], gaming: [16, 30], board: [8, 16], visit: [7, 14] };
+  const ROAM_STAY = { coffee: [10, 22], water: [6, 12], sofa: [14, 26], gaming: [16, 30], lunch: [12, 24], board: [8, 16], visit: [7, 14] };
   function legLen(c, dest) {
     const pts = leavePts(c).concat(KO.nav.route(c.loc.node, dest.node)).concat(dest.fwd);
     let x = c.x, z = c.z, L = 0; pts.forEach((p) => { L += Math.hypot(p.x - x, p.z - z); x = p.x; z = p.z; });
     return L;
   }
   function planRoam(c, t) {
-    const kinds = ['coffee', 'water', 'sofa', 'gaming', 'board', 'visit'].sort(() => Math.random() - 0.5);
+    // Gaming Room hanya di jam istirahat (mode 'break'); di jam kerja, jalan-jalan santai diarahkan ke Pantry (meja makan)
+    const kinds = ['coffee', 'water', 'sofa', c.mode === 'break' ? 'gaming' : 'lunch', 'board', 'visit'].sort(() => Math.random() - 0.5);
     for (const kd of kinds) {
       let dest = null, partner = null, idx = -1;
       if (kd === 'visit') {
