@@ -1354,12 +1354,12 @@
     if (c.tagCv.width !== need) { c.tagCv.width = need; c.tag.scale.x = 6.2 * need / 560; c.tagTex.dispose(); }
     const w = c.tagCv.width; x.clearRect(0, 0, w, h); x.font = fnt();
     const ph = 88, pw = 100 + tw + 70, px = (w - pw) / 2, py = (h - ph) / 2;
-    x.fillStyle = alert ? 'rgba(255,243,205,.5)' : 'rgba(255,255,255,.5)'; rr(x, px, py, pw, ph, ph / 2); x.fill();   // latar 50% transparan (tanpa bayangan agar tidak tembus)
+    x.fillStyle = alert ? '#ffd43b' : 'rgba(255,255,255,.5)'; rr(x, px, py, pw, ph, ph / 2); x.fill();   // latar biasa 50% transparan; peringatan (Mili jatuh tempo) = kuning tegas, solid 100%
     if (alert) { x.save(); x.shadowColor = 'rgba(255,110,40,.95)'; x.shadowBlur = 26; x.lineWidth = 6; x.strokeStyle = 'rgba(232,89,12,.9)'; rr(x, px, py, pw, ph, ph / 2); x.stroke(); x.restore(); }   // soft glow oranye (hanya di garis tepi → latar tetap 50% transparan)
     x.lineWidth = sel ? 7 : 4; x.strokeStyle = alert ? '#e8590c' : e.color; rr(x, px, py, pw, ph, ph / 2); x.stroke();
     x.fillStyle = e.color; x.beginPath(); x.arc(px + 46, h / 2, 34, 0, 7); x.fill();
     drawIcon(x, icon, px + 46, h / 2, 24, '#1d2433');
-    x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = alert ? '#9c2b00' : '#1d2433'; x.fillText(label, px + 94, h / 2 + 3);
+    x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = alert ? '#6b2100' : '#1d2433'; x.fillText(label, px + 94, h / 2 + 3);
     x.fillStyle = online ? '#22c55e' : '#ef4444'; x.beginPath(); x.arc(px + 94 + tw + 30, h / 2, 15, 0, 7); x.fill();
     x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,.95)'; x.stroke();
     c.tagTex.needsUpdate = true;
@@ -1915,7 +1915,7 @@
     const aiming = inStroke, social = kind === 'slot' && (c.loc.type === 'coffee' || c.loc.type === 'sofa' || c.loc.type === 'water' || c.loc.type === 'gaming' || c.loc.type === 'lunch' || c.loc.type === 'micro');
     setMood(c, c.greet > 0.5 ? 'grin' : (sleeping || c.busy || c.replying || aiming ? 'focus' : (cheering || social ? 'grin' : 'smile')));
     drawTag(c);
-    c.tag.material.opacity = c.alert ? 0.675 + 0.325 * Math.cos(t * Math.PI * 2 / 2.0) : 1;   // blink pelan (periode 2 dtk, opacity 1 ↔ 0.35); berhenti bila tak ada peringatan
+    c.tag.material.opacity = c.alert ? 0.78 + 0.22 * Math.cos(t * Math.PI * 2 / 2.0) : 1;   // blink pelan (periode 2 dtk, opacity 1 ↔ 0.56: tetap tegas, tidak terlalu transparan); berhenti bila tak ada peringatan
     c.tag.visible = true;
 
     c.ring.visible = selectedId === c.id;
