@@ -283,3 +283,6 @@ Semua di `js/scene.js` (konstanta di bagian atas file):
 
 ## v76
 - Agent tidak lagi jalan-jalan ke Gaming Room di jam kerja: `planRoam` mengganti tujuan `gaming` dengan `lunch` (meja makan Pantry) kecuali `c.mode === 'break'`. Pilihan aktivitas istirahat (`startActivity`) memang hanya jalan saat jam istirahat, jadi Gaming Room tetap dipakai saat istirahat. Tambah `ROAM_STAY.lunch`.
+
+## v77
+- Bubble nama Mili saat berkedip (peringatan jatuh tempo): latar kuning kini **solid `#ffd43b`** (sebelumnya krem transparan 50%), teks cokelat tua `#6b2100`. Kedip lebih tegas: opacity 1 ↔ 0.56 (sebelumnya 1 ↔ 0.35).
